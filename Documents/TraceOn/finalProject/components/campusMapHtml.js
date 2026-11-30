@@ -369,7 +369,8 @@ export function buildCampusMapHtml({
             riseOnHover: true,
           })
             .on('click', function () {
-              post({ type: 'select', id: item.id });
+              var pt = map.latLngToContainerPoint([item.lat, item.lon]);
+              post({ type: 'select', id: item.id, x: pt.x, y: pt.y });
             })
             .addTo(pinsLayer);
         });

@@ -19,14 +19,14 @@ import { useAuth } from "../../context/AuthProvider";
 function FormField({ label, icon, ...inputProps }) {
   return (
     <View className="mb-3">
-      <Text className="mb-1.5 text-[13px] font-medium text-gray-800">
+      <Text className="mb-1.5 text-[13px] font-medium text-foreground">
         {label}
       </Text>
-      <View className="h-14 flex-row items-center rounded-xl border border-[#E4E6D8] bg-[#FBFBF6] px-4">
-        <Ionicons name={icon} size={18} color="#6B7280" />
+      <View className="h-14 flex-row items-center rounded-xl border border-border bg-muted px-4">
+        <Ionicons name={icon} size={18} color="#8A938C" />
         <TextInput
-          placeholderTextColor="#9CA3AF"
-          className="ml-3 flex-1 text-[15px] font-medium text-gray-900"
+          placeholderTextColor="#8A938C"
+          className="ml-3 flex-1 text-[15px] font-medium text-foreground"
           {...inputProps}
         />
       </View>
@@ -57,8 +57,6 @@ export default function RegisterScreen({ navigation }) {
     setSubmitting(true);
     try {
       const result = await signUp({ fullName, email, program, password });
-      // With email confirmation off, App.js switches to the signed-in stack
-      // as soon as the session appears. Otherwise we explain what happens next.
       if (result.needsConfirmation) setNeedsConfirmation(true);
     } catch (err) {
       setError(err.message);
@@ -69,15 +67,15 @@ export default function RegisterScreen({ navigation }) {
 
   if (needsConfirmation) {
     return (
-      <SafeAreaView className="flex-1 bg-cream">
+      <SafeAreaView className="flex-1 bg-background">
         <View className="flex-1 items-center justify-center px-6">
           <View className="h-16 w-16 items-center justify-center rounded-full bg-primary/10">
             <Ionicons name="mail-open-outline" size={32} color="#14614A" />
           </View>
-          <Text className="mt-4 text-[22px] font-bold text-primary-dark">
+          <Text className="mt-4 text-[22px] font-bold text-foreground">
             Check your email
           </Text>
-          <Text className="mt-2 text-center text-[13px] leading-5 text-gray-500">
+          <Text className="mt-2 text-center text-[13px] leading-5 text-muted-foreground">
             We sent a confirmation link to {email.trim()}. Open it, then sign in
             with your password.
           </Text>
@@ -93,7 +91,7 @@ export default function RegisterScreen({ navigation }) {
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-cream">
+    <SafeAreaView className="flex-1 bg-background">
       <StatusBar barStyle="dark-content" />
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -111,16 +109,16 @@ export default function RegisterScreen({ navigation }) {
                 <Ionicons name="location-outline" size={22} color="#fff" />
                 <View className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-accent" />
               </View>
-              <Text className="ml-3 text-[26px] font-semibold text-primary-dark">
+              <Text className="ml-3 text-[26px] font-semibold text-foreground">
                 Trace<Text className="text-primary">On</Text>
               </Text>
             </View>
 
             <Pressable
               onPress={() => navigation?.goBack()}
-              className="h-11 w-11 items-center justify-center rounded-xl bg-black/5"
+              className="h-11 w-11 items-center justify-center rounded-xl bg-muted"
             >
-              <Ionicons name="close" size={22} color="#1F2937" />
+              <Ionicons name="close" size={22} color="#8A938C" />
             </Pressable>
           </View>
 
@@ -129,16 +127,16 @@ export default function RegisterScreen({ navigation }) {
             <Text className="text-[11px] font-semibold tracking-widest text-primary">
               JOIN TRACEON
             </Text>
-            <Text className="mt-2 text-[32px] font-bold leading-[38px] text-primary-dark">
+            <Text className="mt-2 text-[32px] font-bold leading-[38px] text-foreground">
               Create your account
             </Text>
-            <Text className="mt-3 text-[14px] leading-5 text-gray-500">
+            <Text className="mt-3 text-[14px] leading-5 text-muted-foreground">
               Use your CvSU details so the campus can verify you.
             </Text>
           </View>
 
           {/* ---------- FORM CARD ---------- */}
-          <View className="mt-5 rounded-2xl border border-[#E4E6D8] bg-white p-4">
+          <View className="mt-5 rounded-2xl border border-border bg-card p-4">
             <FormField
               label="Full name"
               icon="person-outline"
@@ -181,21 +179,21 @@ export default function RegisterScreen({ navigation }) {
             >
               <View
                 className={`h-6 w-6 items-center justify-center rounded-md ${
-                  agreed ? "bg-primary" : "border border-gray-300 bg-white"
+                  agreed ? "bg-primary" : "border border-border bg-card"
                 }`}
               >
                 {agreed && <Ionicons name="checkmark" size={16} color="#fff" />}
               </View>
-              <Text className="ml-3 flex-1 text-[11px] leading-4 text-gray-600">
+              <Text className="ml-3 flex-1 text-[11px] leading-4 text-muted-foreground">
                 I agree to the Data Privacy Act (RA 10173) notice and the
                 campus lost & found policy.
               </Text>
             </Pressable>
 
             {error ? (
-              <View className="mt-3 flex-row items-center rounded-xl bg-red-50 px-3 py-2.5">
+              <View className="mt-3 flex-row items-center rounded-xl bg-destructive/10 px-3 py-2.5">
                 <Ionicons name="alert-circle" size={16} color="#B42318" />
-                <Text className="ml-2 flex-1 text-[12px] text-red-700">
+                <Text className="ml-2 flex-1 text-[12px] text-destructive">
                   {error}
                 </Text>
               </View>
@@ -233,13 +231,13 @@ export default function RegisterScreen({ navigation }) {
             onPress={() => navigation?.navigate("Login")}
             className="mt-6"
           >
-            <Text className="text-[14px] text-gray-600">
+            <Text className="text-[14px] text-muted-foreground">
               Already have an account?{" "}
-              <Text className="font-semibold text-primary-dark">Sign in</Text>
+              <Text className="font-semibold text-primary">Sign in</Text>
             </Text>
           </Pressable>
 
-          <Text className="mt-3 text-[11px] text-gray-500">
+          <Text className="mt-3 text-[11px] text-muted-foreground">
             Accounts are limited to @cvsu.edu.ph email addresses.
           </Text>
         </ScrollView>

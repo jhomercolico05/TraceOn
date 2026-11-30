@@ -40,7 +40,6 @@ export default function LoginScreen({ navigation }) {
     setSubmitting(true);
     try {
       await signIn(email, password);
-      // App.js switches to the signed-in stack once the session exists.
     } catch (err) {
       setError(err.message);
     } finally {
@@ -49,7 +48,7 @@ export default function LoginScreen({ navigation }) {
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-cream">
+    <SafeAreaView className="flex-1 bg-background">
       <StatusBar barStyle="dark-content" />
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -67,16 +66,16 @@ export default function LoginScreen({ navigation }) {
                 <Ionicons name="location-outline" size={22} color="#fff" />
                 <View className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-accent" />
               </View>
-              <Text className="ml-3 text-[26px] font-semibold text-primary-dark">
+              <Text className="ml-3 text-[26px] font-semibold text-foreground">
                 TraceOn
               </Text>
             </View>
 
             <Pressable
               onPress={() => navigation?.goBack()}
-              className="h-11 w-11 items-center justify-center rounded-xl bg-black/5"
+              className="h-11 w-11 items-center justify-center rounded-xl bg-muted"
             >
-              <Ionicons name="close" size={22} color="#1F2937" />
+              <Ionicons name="close" size={22} color="#8A938C" />
             </Pressable>
           </View>
 
@@ -85,46 +84,46 @@ export default function LoginScreen({ navigation }) {
             <Text className="text-[11px] font-semibold tracking-widest text-primary">
               WELCOME BACK
             </Text>
-            <Text className="mt-2 text-[32px] font-bold leading-[38px] text-primary-dark">
+            <Text className="mt-2 text-[32px] font-bold leading-[38px] text-foreground">
               Sign in to TraceOn
             </Text>
-            <Text className="mt-3 text-[14px] leading-5 text-gray-400">
+            <Text className="mt-3 text-[14px] leading-5 text-muted-foreground">
               Keep track of your reports, possible matches, and claim updates.
             </Text>
           </View>
 
           {/* ---------- FORM CARD ---------- */}
-          <View className="mt-5 rounded-2xl border border-[#E4E6D8] bg-white p-4">
+          <View className="mt-5 rounded-2xl border border-border bg-card p-4">
             {/* Email */}
-            <Text className="mb-1.5 text-[13px] font-medium text-gray-800">
+            <Text className="mb-1.5 text-[13px] font-medium text-foreground">
               CvSU email
             </Text>
-            <View className="h-14 flex-row items-center rounded-xl border border-[#E4E6D8] bg-[#FBFBF6] px-4">
-              <Ionicons name="mail-outline" size={18} color="#6B7280" />
+            <View className="h-14 flex-row items-center rounded-xl border border-border bg-muted px-4">
+              <Ionicons name="mail-outline" size={18} color="#8A938C" />
               <TextInput
                 value={email}
                 onChangeText={setEmail}
                 keyboardType="email-address"
                 autoCapitalize="none"
                 placeholder="name@cvsu.edu.ph"
-                placeholderTextColor="#9CA3AF"
-                className="ml-3 flex-1 text-[15px] font-medium text-gray-900"
+                placeholderTextColor="#8A938C"
+                className="ml-3 flex-1 text-[15px] font-medium text-foreground"
               />
             </View>
 
             {/* Password */}
-            <Text className="mb-1.5 mt-4 text-[13px] font-medium text-gray-800">
+            <Text className="mb-1.5 mt-4 text-[13px] font-medium text-foreground">
               Password
             </Text>
-            <View className="h-14 flex-row items-center rounded-xl border border-[#E4E6D8] bg-[#FBFBF6] px-4">
-              <Ionicons name="lock-closed-outline" size={18} color="#6B7280" />
+            <View className="h-14 flex-row items-center rounded-xl border border-border bg-muted px-4">
+              <Ionicons name="lock-closed-outline" size={18} color="#8A938C" />
               <TextInput
                 value={password}
                 onChangeText={setPassword}
                 secureTextEntry
                 placeholder="Enter your password"
-                placeholderTextColor="#9CA3AF"
-                className="ml-3 flex-1 text-[15px] font-medium text-gray-900"
+                placeholderTextColor="#8A938C"
+                className="ml-3 flex-1 text-[15px] font-medium text-foreground"
               />
             </View>
 
@@ -144,9 +143,9 @@ export default function LoginScreen({ navigation }) {
             </Pressable>
 
             {error ? (
-              <View className="mt-3 flex-row items-center rounded-xl bg-red-50 px-3 py-2.5">
+              <View className="mt-3 flex-row items-center rounded-xl bg-destructive/10 px-3 py-2.5">
                 <Ionicons name="alert-circle" size={16} color="#B42318" />
-                <Text className="ml-2 flex-1 text-[12px] text-red-700">
+                <Text className="ml-2 flex-1 text-[12px] text-destructive">
                   {error}
                 </Text>
               </View>
@@ -180,15 +179,15 @@ export default function LoginScreen({ navigation }) {
           </View>
 
           {/* ---------- FOOTER ---------- */}
-          <View className="mt-6 h-px bg-gray-300" />
+          <View className="mt-6 h-px bg-border" />
 
           <Pressable
             onPress={() => navigation?.navigate("Register")}
             className="mt-4"
           >
-            <Text className="text-[14px] text-gray-600">
+            <Text className="text-[14px] text-muted-foreground">
               New to TraceOn?{" "}
-              <Text className="font-semibold text-primary-dark">
+              <Text className="font-semibold text-primary">
                 Create an account
               </Text>
             </Text>
@@ -198,10 +197,10 @@ export default function LoginScreen({ navigation }) {
             <Ionicons
               name="shield-checkmark-outline"
               size={14}
-              color="#6B7280"
+              color="#8A938C"
               style={{ marginTop: 2 }}
             />
-            <Text className="ml-2 flex-1 text-[11px] leading-4 text-gray-500">
+            <Text className="ml-2 flex-1 text-[11px] leading-4 text-muted-foreground">
               Your information is handled under the Data Privacy Act of 2012
               (RA 10173).
             </Text>

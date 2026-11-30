@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import {
   ActivityIndicator,
   Alert,
+  Image,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -53,6 +54,9 @@ export default function MapScreen({ navigation }) {
   const { session } = useAuth()
   const [filter, setFilter] = useState('All')
   const [selectedId, setSelectedId] = useState(null)
+  const [showFullDetail, setShowFullDetail] = useState(false)
+  const [pinCoords, setPinCoords] = useState(null)
+  const [mapWidth, setMapWidth] = useState(0)
   const [reports, setReports] = useState([])
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -94,10 +98,12 @@ export default function MapScreen({ navigation }) {
   }, [])
 
   useEffect(() => {
-    setLoading(true)
-    loadReports()
-      .catch(() => {})
-      .then(() => setLoading(false))
+    async function init() {
+      setLoading(true)
+      await loadReports().catch(() => {})
+      setLoading(false)
+    }
+    init()
   }, [loadReports, session?.user?.id])
 
   const onRefresh = useCallback(async () => {
@@ -148,15 +154,25 @@ export default function MapScreen({ navigation }) {
   }
 
   const handleSelect = useCallback(
-    (id) => {
+    (id, coords) => {
       if (!id) {
         setSelectedId(null)
+        setShowFullDetail(false)
+        setPinCoords(null)
         return
       }
       setClaimed(false)
-      setSelectedId(id)
+      if (coords) {
+        setPinCoords(coords)
+      }
+      if (id === selectedId && !showFullDetail) {
+        setShowFullDetail(true)
+      } else {
+        setSelectedId(id)
+        setShowFullDetail(false)
+      }
     },
-    [],
+    [selectedId, showFullDetail],
   )
 
   return (
@@ -227,7 +243,7 @@ export default function MapScreen({ navigation }) {
           </View>
         </View>
 
-        <View style={styles.mapCard}>
+        <View style={styles.mapCard} onLayout={(e) => setMapWidth(e.nativeEvent.layout.width)}>
           <CampusMap
             campus={CAMPUS}
             buildings={BUILDINGS}
@@ -249,6 +265,101 @@ export default function MapScreen({ navigation }) {
             <Text style={styles.legendText}>Lost</Text>
             <View style={[styles.legendDot, { backgroundColor: COLORS.primary }]} />
             <Text style={styles.legendText}>Found</Text>
+          </View>
+
+          <View style={styles.previewOverlay}>
+            {selected && !showFullDetail && pinCoords ? (
+              <View
+                style={[
+                  styles.previewCard,
+                  {
+                    position: 'absolute',
+                    top: pinCoords.y - 340,
+                    left: Math.max(10, Math.min(pinCoords.x - 160, mapWidth - 330)),
+                  },
+                ]}
+              >
+                <View style={styles.previewImageWrapper}>
+                  {selected.photo_url ? (
+                    <Image
+                      source={{ uri: selected.photo_url }}
+                      style={styles.previewImage}
+                      resizeMode="cover"
+                    />
+                  ) : (
+                    <View style={styles.previewPlaceholder}>
+                      <Ionicons name="cube-outline" size={32} color={COLORS.primary} />
+                    </View>
+                  )}
+
+                  <View
+                    style={[
+                      styles.previewStatusBadge,
+                      {
+                        backgroundColor:
+                          selected.type === 'found' ? COLORS.primary : COLORS.lost,
+                      },
+                    ]}
+                  >
+                    <Text style={styles.previewStatusText}>
+                      {selected.type.toUpperCase()}
+                    </Text>
+                  </View>
+
+                  <Pressable
+                    onPress={() => setSelectedId(null)}
+                    style={styles.previewCloseBtn}
+                    hitSlop={8}
+                  >
+                    <Ionicons name="close" size={16} color="#FFFFFF" />
+                  </Pressable>
+                </View>
+
+                <Pressable
+                  onPress={() => setShowFullDetail(true)}
+                  style={styles.previewBody}
+                >
+                  <Text style={styles.previewTitle} numberOfLines={1}>
+                    {selected.title}
+                  </Text>
+
+                  <View style={styles.previewTagsRow}>
+                    {selected.place ? (
+                      <View style={styles.previewTagPill}>
+                        <Ionicons name="location-outline" size={11} color={COLORS.primary} />
+                        <Text style={styles.previewTagText} numberOfLines={1}>
+                          {selected.place}
+                        </Text>
+                      </View>
+                    ) : null}
+                    {selected.category ? (
+                      <View style={styles.previewTagPill}>
+                        <Text style={styles.previewTagText} numberOfLines={1}>
+                          {selected.category}
+                        </Text>
+                      </View>
+                    ) : null}
+                  </View>
+
+                  {selected.description ? (
+                    <Text style={styles.previewDesc} numberOfLines={2}>
+                      {selected.description}
+                    </Text>
+                  ) : null}
+
+                  <Pressable
+                    onPress={() => setShowFullDetail(true)}
+                    style={styles.previewDetailBtn}
+                  >
+                    <Ionicons name="eye-outline" size={15} color="#FFFFFF" />
+                    <Text style={styles.previewDetailBtnText}>
+                      See complete details
+                    </Text>
+                  </Pressable>
+                </Pressable>
+                <View style={styles.previewTail} />
+              </View>
+            ) : null}
           </View>
 
           {loading ? (
@@ -284,9 +395,10 @@ export default function MapScreen({ navigation }) {
 
       <ItemDetailModal
         item={selected}
-        visible={Boolean(selected)}
+        visible={Boolean(selected) && showFullDetail}
         onClose={() => {
           setSelectedId(null)
+          setShowFullDetail(false)
           setClaimed(false)
         }}
         onClaim={handleClaim}
@@ -401,13 +513,13 @@ const styles = StyleSheet.create({
     letterSpacing: 0.8,
   },
   mapCard: {
-    height: 430,
+    height: 600,
     marginTop: 14,
+    position: 'relative',
     borderRadius: 26,
     borderWidth: 1,
     borderColor: COLORS.border,
     backgroundColor: '#EFEDE2',
-    overflow: 'hidden',
   },
   hintPill: {
     position: 'absolute',
@@ -509,5 +621,132 @@ const styles = StyleSheet.create({
     color: COLORS.primary,
     fontSize: 12,
     fontWeight: '700',
+  },
+  previewOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 900,
+    pointerEvents: 'box-none',
+  },
+  previewCard: {
+    width: '100%',
+    maxWidth: 320,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#E6E4D9',
+    shadowColor: '#14201B',
+    shadowOpacity: 0.22,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 8,
+  },
+  previewImageWrapper: {
+    height: 120,
+    width: '100%',
+    backgroundColor: '#F7F3EA',
+    position: 'relative',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  previewImage: {
+    width: '100%',
+    height: '100%',
+  },
+  previewPlaceholder: {
+    width: '100%',
+    height: '100%',
+    backgroundColor: '#E7F0EA',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  previewStatusBadge: {
+    position: 'absolute',
+    top: 10,
+    left: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  previewStatusText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.5,
+  },
+  previewCloseBtn: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    width: 26,
+    height: 26,
+    borderRadius: 999,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  previewBody: {
+    padding: 12,
+  },
+  previewTitle: {
+    color: COLORS.text,
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  previewTagsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 4,
+    marginBottom: 6,
+  },
+  previewTagPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: COLORS.pill,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  previewTagText: {
+    color: COLORS.primary,
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  previewDesc: {
+    color: COLORS.muted,
+    fontSize: 12,
+    lineHeight: 16,
+    marginBottom: 10,
+  },
+  previewDetailBtn: {
+    height: 36,
+    backgroundColor: COLORS.primary,
+    borderRadius: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  previewDetailBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  previewTail: {
+    width: 0,
+    height: 0,
+    borderLeftWidth: 12,
+    borderRightWidth: 12,
+    borderTopWidth: 12,
+    borderLeftColor: 'transparent',
+    borderRightColor: 'transparent',
+    borderTopColor: '#FFFFFF',
+    marginTop: -2,
   },
 })

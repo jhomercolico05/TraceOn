@@ -25,12 +25,12 @@ const FEATURES = [
 
 export default function WelcomeScreen({ navigation }) {
   return (
-    <View className="flex-1 bg-primary-dark">
+    <View className="flex-1 bg-primary">
       <StatusBar barStyle="light-content" />
 
       {/* Background photo + green overlay so the white text stays readable */}
       <ImageBackground source={SCHOOL_BG} resizeMode="cover" className="flex-1">
-        <View className="absolute inset-0 bg-primary-dark/85" />
+        <View className="absolute inset-0 bg-primary/80" />
 
         {/* ---------- TOP SECTION ---------- */}
         <SafeAreaView edges={["top"]} className="flex-1">
@@ -72,11 +72,11 @@ export default function WelcomeScreen({ navigation }) {
         </SafeAreaView>
 
         {/* ---------- BOTTOM SHEET ---------- */}
-        <View className="rounded-t-[28px] bg-cream px-6 pt-6">
-          <Text className="text-[22px] font-bold text-primary-dark">
+        <View className="rounded-t-[28px] bg-background px-6 pt-6">
+          <Text className="text-[22px] font-bold text-foreground">
             Find it. Claim it. Move on.
           </Text>
-          <Text className="mt-1 text-[13px] text-gray-500">
+          <Text className="mt-1 text-[13px] text-muted-foreground">
             Built for the CvSU Main Campus community.
           </Text>
 
@@ -87,10 +87,10 @@ export default function WelcomeScreen({ navigation }) {
                   <Ionicons name={f.icon} size={20} color="#14614A" />
                 </View>
                 <View className="ml-3 flex-1">
-                  <Text className="text-[14px] font-semibold text-gray-900">
+                  <Text className="text-[14px] font-semibold text-foreground">
                     {f.title}
                   </Text>
-                  <Text className="text-[12px] text-gray-500">{f.desc}</Text>
+                  <Text className="text-[12px] text-muted-foreground">{f.desc}</Text>
                 </View>
               </View>
             ))}
@@ -116,7 +116,7 @@ export default function WelcomeScreen({ navigation }) {
               onPress={() => navigation?.navigate("Register")}
               className="items-center py-4"
             >
-              <Text className="text-[13px] text-gray-500">
+              <Text className="text-[13px] text-muted-foreground">
                 New here?{" "}
                 <Text className="font-semibold text-primary">
                   Create an account

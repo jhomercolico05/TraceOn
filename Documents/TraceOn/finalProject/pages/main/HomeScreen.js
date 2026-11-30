@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Image,
   RefreshControl,
   ScrollView,
   Text,
@@ -11,6 +12,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 
 import { useAuth } from "../../context/AuthProvider";
 import { supabase } from "../../lib/supabase";
@@ -19,7 +21,6 @@ import ItemDetailModal from "../../components/ItemDetailModal";
 const FILTERS = ["All", "Lost", "Found", "Returned"];
 
 function normalize(row) {
-  const cat = row.category || row.categories?.label || null;
   return {
     id: row.id,
     title: row.title || "Reported item",
@@ -30,7 +31,7 @@ function normalize(row) {
     lon: Number(row.lon),
     created_at: row.created_at,
     reporter_id: row.reporter_id,
-    category: cat,
+    category: row.categories?.label ?? null,
     photo_url: row.photo_url ?? null,
   };
 }
@@ -100,33 +101,42 @@ export default function HomeScreen({ navigation }) {
   }
 
   const load = useCallback(async () => {
-    let { data, error } = await supabase
+    const withCategory = await supabase
       .from("reports")
       .select("*, categories(label)")
       .neq("status", "closed")
       .order("created_at", { ascending: false })
       .limit(60);
 
-    if (error || !data) {
-      const fallback = await supabase
-        .from("reports")
-        .select("*")
-        .neq("status", "closed")
-        .order("created_at", { ascending: false })
-        .limit(60);
-      data = fallback.data || [];
-    }
+    const rows = withCategory.error
+      ? (await supabase
+          .from("reports")
+          .select("*")
+          .neq("status", "closed")
+          .order("created_at", { ascending: false })
+          .limit(60)).data
+      : withCategory.data;
 
-    setReports(
-      (data || []).map((row) => normalize(row)),
-    );
+    setReports((rows || []).map(normalize));
   }, []);
 
   useEffect(() => {
-    setLoading(true);
-    load()
-      .catch(() => {})
-      .then(() => setLoading(false));
+    let mounted = true;
+    async function fetchData() {
+      if (!mounted) return;
+      setLoading(true);
+      try {
+        await load();
+      } catch {
+        // ignore
+      } finally {
+        if (mounted) setLoading(false);
+      }
+    }
+    fetchData();
+    return () => {
+      mounted = false;
+    };
   }, [load, session?.user?.id]);
 
   const onRefresh = useCallback(async () => {
@@ -134,17 +144,6 @@ export default function HomeScreen({ navigation }) {
     await load();
     setRefreshing(false);
   }, [load]);
-
-  const stats = useMemo(() => {
-    const lost = reports.filter((r) => r.type === "lost" && r.status !== "returned");
-    const found = reports.filter((r) => r.type === "found" && r.status !== "returned");
-    const returned = reports.filter((r) => r.status === "returned");
-    return [
-      { label: "Lost", value: lost.length, icon: "alert-circle-outline", type: "lost" },
-      { label: "Found", value: found.length, icon: "checkmark-circle-outline", type: "found" },
-      { label: "Returned", value: returned.length, icon: "heart-outline", type: "returned" },
-    ];
-  }, [reports]);
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -174,15 +173,16 @@ export default function HomeScreen({ navigation }) {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 110 }}
         refreshControl={
+          // RefreshControl doesn't support className - tintColor is a native prop
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#14614A" />
         }
       >
         {/* Header */}
         <View className="mt-4 flex-row items-center justify-between">
           <View>
-            <Text className="text-[13px] font-medium text-muted-foreground">Good day,</Text>
-            <Text className="text-[24px] font-bold text-foreground">{firstName}</Text>
-            <Text className="text-[12px] text-muted-foreground">
+            <Text className="text-xs font-medium text-muted-foreground">Good day,</Text>
+            <Text className="text-2xl font-bold text-foreground">{firstName}</Text>
+            <Text className="text-xs text-muted-foreground">
               {today} · CvSU Main Campus
             </Text>
           </View>
@@ -193,20 +193,21 @@ export default function HomeScreen({ navigation }) {
               accessibilityLabel="View profile"
               className="h-11 w-11 items-center justify-center rounded-full bg-primary"
             >
-              <Text className="text-[16px] font-bold text-primary-foreground">{initial}</Text>
+              <Text className="text-base font-bold text-primary-foreground">{initial}</Text>
             </Pressable>
           </View>
         </View>
 
         {/* Search */}
         <View className="mt-5 h-12 flex-row items-center rounded-2xl border border-border bg-card px-4 shadow-sm">
-          <Ionicons name="search" size={18} className="text-muted-foreground" color="#737A75" />
+          <Ionicons name="search" size={18} color="#8A938C" />
           <TextInput
             value={query}
             onChangeText={setQuery}
             placeholder="Search items, categories…"
+            // TextInput placeholderTextColor doesn't support className - using hex as exception
             placeholderTextColor="#8A938C"
-            className="ml-3 flex-1 text-[14px] text-card-foreground"
+            className="ml-3 flex-1 text-sm text-card-foreground"
           />
           {query ? (
             <Pressable onPress={() => setQuery("")} hitSlop={8} accessibilityRole="button">
@@ -215,73 +216,16 @@ export default function HomeScreen({ navigation }) {
           ) : null}
         </View>
 
-        {/* Action Banner (Gluestack UI v5 Card Pattern) */}
-        <View className="mt-5 rounded-3xl bg-primary p-5 shadow-sm">
-          <View className="mb-3 flex-row items-center self-start rounded-full bg-primary-foreground/20 px-3 py-1">
-            <Ionicons name="flash" size={12} color="#FFFFFF" />
-            <Text className="ml-1 text-[10px] font-bold uppercase tracking-wider text-primary-foreground">
-              Report in under a minute
-            </Text>
-          </View>
-          <Text className="text-[21px] font-bold text-primary-foreground">
-            Lost something on campus?
-          </Text>
-          <Text className="mb-4 mt-1 text-[13px] leading-5 text-primary-foreground/80">
-            Post it with a photo and a pin on the campus map. We will alert you
-            when a match appears.
-          </Text>
-          <View className="flex-row gap-3">
-            <Pressable
-              onPress={() => navigation?.navigate("Report")}
-              accessibilityRole="button"
-              className="flex-1 flex-row items-center justify-center rounded-2xl bg-card py-3"
-            >
-              <Ionicons name="add-circle-outline" size={18} color="#14614A" />
-              <Text className="ml-1.5 text-[13px] font-bold text-card-foreground">Report lost</Text>
-            </Pressable>
-            <Pressable
-              onPress={() => navigation?.navigate("Report")}
-              accessibilityRole="button"
-              className="flex-1 flex-row items-center justify-center rounded-2xl bg-primary-foreground/15 py-3"
-            >
-              <Ionicons name="checkmark-circle-outline" size={18} color="#FFFFFF" />
-              <Text className="ml-1.5 text-[13px] font-bold text-primary-foreground">Post found</Text>
-            </Pressable>
-          </View>
-        </View>
-
-        {/* Stats Grid */}
-        <View className="mt-5 flex-row gap-3">
-          {stats.map((stat) => {
-            const isLost = stat.type === "lost";
-            const isFound = stat.type === "found";
-            const iconColor = isLost ? "#B42318" : isFound ? "#14614A" : "#8A938C";
-            const badgeBg = isLost ? "bg-destructive/10" : isFound ? "bg-primary/10" : "bg-muted";
-            return (
-              <View
-                key={stat.label}
-                className="flex-1 rounded-2xl border border-border bg-card p-4 shadow-sm"
-              >
-                <View className={`h-8 w-8 items-center justify-center rounded-xl ${badgeBg}`}>
-                  <Ionicons name={stat.icon} size={18} color={iconColor} />
-                </View>
-                <Text className="mt-3 text-[22px] font-bold text-card-foreground">{stat.value}</Text>
-                <Text className="text-[12px] font-medium text-muted-foreground">{stat.label}</Text>
-              </View>
-            );
-          })}
-        </View>
-
         {/* Community Wall */}
-        <View className="mt-7">
+        <View className="mt-5">
           <View className="mb-1 flex-row items-end justify-between">
-            <Text className="text-[19px] font-bold text-foreground">Community wall</Text>
+            <Text className="text-xl font-bold text-foreground">Community wall</Text>
             <Pressable onPress={() => navigation?.navigate("Map")} accessibilityRole="button">
-              <Text className="text-[13px] font-bold text-primary">Explore ↗</Text>
+              <Text className="text-sm font-bold text-primary">Explore ↗</Text>
             </Pressable>
           </View>
-          <Text className="mb-4 text-[12px] text-muted-foreground">
-            {reports.length} report{reports.length === 1 ? "" : "s"} · updated live
+          <Text className="mb-4 text-xs text-muted-foreground">
+            {reports.length} report{reports.length === 1 ? "" : "s"} on campus · updated live
           </Text>
 
           {/* Filter Chips */}
@@ -299,7 +243,7 @@ export default function HomeScreen({ navigation }) {
                   }`}
                 >
                   <Text
-                    className={`text-[13px] font-semibold ${
+                    className={`text-sm font-semibold ${
                       active ? "text-primary-foreground" : "text-foreground"
                     }`}
                   >
@@ -313,17 +257,17 @@ export default function HomeScreen({ navigation }) {
           {loading ? (
             <View className="items-center py-12">
               <ActivityIndicator color="#14614A" />
-              <Text className="mt-2 text-[12px] text-muted-foreground">Loading reports…</Text>
+              <Text className="mt-2 text-xs text-muted-foreground">Loading reports…</Text>
             </View>
           ) : visible.length === 0 ? (
-            <View className="items-center rounded-2xl border border-dashed border-border bg-card px-6 py-12">
+            <View className="items-center rounded-2xl border border-dashed border-border bg-card p-6 py-12">
               <View className="h-12 w-12 items-center justify-center rounded-full bg-muted">
                 <Ionicons name="file-tray-outline" size={24} color="#8A938C" />
               </View>
-              <Text className="mt-3 text-[14px] font-semibold text-foreground">
+              <Text className="mt-3 text-base font-semibold text-foreground">
                 Nothing here yet
               </Text>
-              <Text className="mt-1 text-center text-[12px] text-muted-foreground">
+              <Text className="mt-1 text-center text-xs text-muted-foreground">
                 {reports.length === 0
                   ? "Be the first to post a lost or found item on campus."
                   : "No reports match your search or filter."}
@@ -335,9 +279,9 @@ export default function HomeScreen({ navigation }) {
                 const isReturned = item.status === "returned";
                 const isLost = item.type === "lost";
                 const badgeBg = isReturned ? "bg-muted" : isLost ? "bg-destructive/10" : "bg-primary/10";
-                const badgeColor = isReturned ? "#4B554E" : isLost ? "#B42318" : "#14614A";
+                const badgeTextColor = isReturned ? "text-muted-foreground" : isLost ? "text-destructive" : "text-primary";
                 const badgeText = isReturned ? "RETURNED" : isLost ? "LOST" : "FOUND";
-
+                
                 return (
                   <Pressable
                     key={item.id}
@@ -346,37 +290,92 @@ export default function HomeScreen({ navigation }) {
                       setSelected(item);
                     }}
                     accessibilityRole="button"
-                    className="rounded-2xl border border-border bg-card p-4 shadow-sm active:opacity-95"
+                    style={{ flexDirection: "row", alignItems: "stretch" }}
+                    className="overflow-hidden rounded-3xl border border-border bg-card shadow-sm active:opacity-95"
                   >
-                    <View className="mb-2 flex-row items-center justify-between">
-                      <View className={`rounded-full px-2.5 py-0.5 ${badgeBg}`}>
-                        <Text
-                          className="text-[10px] font-extrabold tracking-wide"
-                          style={{ color: badgeColor }}
+                    {/* Photo / placeholder on left — fades into the card */}
+                    <View
+                      style={{ width: 120, minHeight: 108, position: "relative" }}
+                      className="overflow-hidden"
+                    >
+                      {item.photo_url ? (
+                        <Image
+                          source={{ uri: item.photo_url }}
+                          style={{
+                            position: "absolute",
+                            top: 0,
+                            left: 0,
+                            right: 0,
+                            bottom: 0,
+                            width: "100%",
+                            height: "100%",
+                          }}
+                          resizeMode="cover"
+                        />
+                      ) : (
+                        <View
+                          style={{
+                            position: "absolute",
+                            top: 0,
+                            left: 0,
+                            right: 0,
+                            bottom: 0,
+                          }}
+                          className="items-center justify-center bg-muted"
                         >
-                          {badgeText}
-                        </Text>
-                      </View>
-                      <Text className="text-[11px] font-medium text-muted-foreground">
-                        {timeAgo(item.created_at)}
-                      </Text>
+                          <Ionicons name="image-outline" size={28} color="#8A938C" />
+                        </View>
+                      )}
+                      {/* Gradient overlay: fades from transparent (image side) to white (card side) */}
+                      <LinearGradient
+                        colors={["transparent", "rgba(255,255,255,0.85)"]}
+                        start={{ x: 0, y: 0.5 }}
+                        end={{ x: 1, y: 0.5 }}
+                        style={{
+                          position: "absolute",
+                          top: 0,
+                          bottom: 0,
+                          right: 0,
+                          width: 56,
+                        }}
+                        pointerEvents="none"
+                      />
                     </View>
 
-                    <Text className="text-[16px] font-bold text-card-foreground">
-                      {item.title}
-                    </Text>
+                    {/* Details on right */}
+                    <View className="flex-1 p-4">
+                      <View className="mb-2 flex-row items-center justify-between">
+                        <View className={`flex-row items-center rounded-full px-2.5 py-1 ${badgeBg}`}>
+                          <Text
+                            className={`text-[10px] font-extrabold tracking-wide ${badgeTextColor}`}
+                          >
+                            {badgeText}
+                          </Text>
+                        </View>
+                        <Text className="text-xs font-medium text-muted-foreground">
+                          {timeAgo(item.created_at)}
+                        </Text>
+                      </View>
 
-                    {item.description ? (
-                      <Text numberOfLines={2} className="mt-1 text-[12px] leading-4 text-muted-foreground">
-                        {item.description}
+                      <Text numberOfLines={1} className="text-base font-bold text-card-foreground">
+                        {item.title}
                       </Text>
-                    ) : null}
 
-                    <View className="mt-3 flex-row items-center">
-                      <Ionicons name="location-outline" size={13} color="#8A938C" />
-                      <Text className="ml-1 text-[12px] font-medium text-muted-foreground">
-                        {item.category || "Campus map"}
-                      </Text>
+                      {item.description ? (
+                        <Text
+                          numberOfLines={2}
+                          className="mt-1 text-xs leading-4 text-muted-foreground"
+                        >
+                          {item.description}
+                        </Text>
+                      ) : null}
+
+                      <View className="mt-3 flex-row items-center">
+                        <Ionicons name="location-outline" size={13} color="#8A938C" />
+                        <Text numberOfLines={1} className="ml-1 text-xs font-medium text-muted-foreground">
+                          {item.category || "Campus map"}
+                        </Text>
+                      </View>
                     </View>
                   </Pressable>
                 );
