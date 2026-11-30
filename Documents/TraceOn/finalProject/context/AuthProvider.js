@@ -11,6 +11,11 @@ import { supabase } from "../lib/supabase";
 
 const AuthContext = createContext(null);
 
+// True only when the app is running without a real backend (local prototype).
+const IS_MOCK = String(process.env.EXPO_PUBLIC_SUPABASE_URL || "").includes(
+  "placeholder",
+);
+
 // Supabase messages are technical; map the common ones to something a student
 // can act on.
 function friendlyError(message = "") {
@@ -119,8 +124,31 @@ export function AuthProvider({ children }) {
   }, [userId]);
 
   const signIn = useCallback(async (email, password) => {
+    const cleanEmail = email.trim().toLowerCase();
+
+    // No backend configured (local prototype): accept the demo account.
+    if (IS_MOCK) {
+      const mockSession = {
+        user: {
+          id: "test-user-id-123",
+          email: cleanEmail || "student@cvsu.edu.ph",
+          user_metadata: { full_name: "Test Student", program: "BSIT 3-7" },
+        },
+      };
+      setSession(mockSession);
+      setProfile({
+        id: "test-user-id-123",
+        full_name: "Test Student",
+        email: cleanEmail || "student@cvsu.edu.ph",
+        program: "BSIT 3-7",
+        role: "student",
+        trust_score: 0,
+      });
+      return;
+    }
+
     const { error } = await supabase.auth.signInWithPassword({
-      email: email.trim().toLowerCase(),
+      email: cleanEmail,
       password,
     });
     if (error) throw new Error(friendlyError(error.message));
@@ -137,6 +165,25 @@ export function AuthProvider({ children }) {
     }
     if (password.length < 8) {
       throw new Error("Password must be at least 8 characters.");
+    }
+
+    if (IS_MOCK) {
+      const mockSession = {
+        user: {
+          id: "test-user-" + Date.now(),
+          email: cleanEmail,
+          user_metadata: { full_name: fullName.trim(), program: program.trim() || null },
+        },
+      };
+      setSession(mockSession);
+      setProfile({
+        id: mockSession.user.id,
+        full_name: fullName.trim(),
+        email: cleanEmail,
+        program: program.trim() || null,
+        role: "student",
+      });
+      return { needsConfirmation: false };
     }
 
     const { data, error } = await supabase.auth.signUp({
@@ -159,6 +206,11 @@ export function AuthProvider({ children }) {
   }, []);
 
   const signOut = useCallback(async () => {
+    if (IS_MOCK) {
+      setSession(null);
+      setProfile(null);
+      return;
+    }
     await supabase.auth.signOut();
   }, []);
 

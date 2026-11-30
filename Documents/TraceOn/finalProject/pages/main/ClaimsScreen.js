@@ -1,54 +1,120 @@
-import React, { useState } from "react";
-import { View, Text, ScrollView, Pressable } from "react-native";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  Text,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 
-const CLAIMS = [
-  {
-    id: "c1",
-    title: "Navy blue backpack",
-    place: "Library · 2nd floor",
-    when: "Today, 9:12 AM",
-    status: "review",
-    note: "Possible match found nearby",
-  },
-  {
-    id: "c2",
-    title: "Student ID card",
-    place: "Canteen · front lobby",
-    when: "Yesterday, 4:40 PM",
-    status: "pending",
-    note: "Waiting for the finder to confirm",
-  },
-  {
-    id: "c3",
-    title: "Scientific calculator",
-    place: "CAS · room 118",
-    when: "Nov 19, 1:05 PM",
-    status: "done",
-    note: "Returned to owner",
-  },
-];
+import { supabase } from "../../lib/supabase";
+import { useAuth } from "../../context/AuthProvider";
 
 const STATUS = {
-  review: { label: "REVIEW", bg: "#FDF3E3", color: "#B45309", icon: "sparkles" },
   pending: { label: "PENDING", bg: "#E7F0EA", color: "#14614A", icon: "time" },
-  done: { label: "RETURNED", bg: "#EEF1F0", color: "#4B554E", icon: "checkmark" },
+  approved: { label: "APPROVED", bg: "#FDF3E3", color: "#B45309", icon: "sparkles" },
+  rejected: { label: "DECLINED", bg: "#FBEAE8", color: "#B42318", icon: "close-circle" },
+  completed: { label: "RETURNED", bg: "#EEF1F0", color: "#4B554E", icon: "checkmark" },
 };
 
-export default function ClaimsScreen() {
-  const [tab, setTab] = useState("active");
+function timeAgo(value) {
+  if (!value) return "";
+  const then = new Date(value).getTime();
+  if (Number.isNaN(then)) return "";
+  const mins = Math.max(1, Math.round((Date.now() - then) / 60000));
+  if (mins < 60) return `${mins}m ago`;
+  const hours = Math.round(mins / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.round(hours / 24);
+  if (days < 7) return `${days}d ago`;
+  return new Date(value).toLocaleDateString();
+}
 
-  const visible = CLAIMS.filter((claim) =>
-    tab === "active" ? claim.status !== "done" : claim.status === "done",
-  );
+export default function ClaimsScreen() {
+  const { session } = useAuth();
+  const userId = session?.user?.id;
+  const [tab, setTab] = useState("active");
+  const [claims, setClaims] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const load = useCallback(async () => {
+    const { data, error } = await supabase
+      .from("claims")
+      .select(
+        "id, status, message, created_at, report_id, claimant_id, reports(id, title, type, status, lat, lon, reporter_id, categories(label))",
+      )
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      const fallback = await supabase
+        .from("claims")
+        .select("id, status, message, created_at, report_id, claimant_id, reports(id, title, type, status, lat, lon, reporter_id)")
+        .order("created_at", { ascending: false });
+
+      setClaims(fallback.data || []);
+      return;
+    }
+
+    setClaims(data || []);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    load().finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [load]);
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await load();
+    setRefreshing(false);
+  }, [load]);
+
+  const visible = useMemo(() => {
+    const isDone = (claim) =>
+      claim.status === "completed" || claim.status === "rejected";
+    return claims.filter((claim) =>
+      tab === "active" ? !isDone(claim) : isDone(claim),
+    );
+  }, [claims, tab]);
+
+  async function reviewClaim(claim, nextStatus) {
+    const { error } = await supabase
+      .from("claims")
+      .update({ status: nextStatus })
+      .eq("id", claim.id);
+
+    if (error) {
+      Alert.alert("Could not update claim", error.message);
+      return;
+    }
+
+    load();
+  }
 
   return (
     <SafeAreaView className="flex-1 bg-[#F7F3EA]">
       <ScrollView
         className="px-4"
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 28 }}
+        contentContainerStyle={{ paddingBottom: 110 }}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor="#14614A"
+          />
+        }
       >
         <View className="mt-3">
           <Text className="text-[11px] font-semibold tracking-widest text-primary">
@@ -88,7 +154,12 @@ export default function ClaimsScreen() {
           })}
         </View>
 
-        {visible.length === 0 ? (
+        {loading ? (
+          <View className="mt-14 items-center">
+            <ActivityIndicator color="#14614A" />
+            <Text className="mt-2 text-[12px] text-gray-500">Loading claims…</Text>
+          </View>
+        ) : visible.length === 0 ? (
           <View className="mt-16 items-center px-6">
             <View className="h-14 w-14 items-center justify-center rounded-full bg-primary/10">
               <Ionicons name="documents-outline" size={26} color="#14614A" />
@@ -97,13 +168,18 @@ export default function ClaimsScreen() {
               Nothing here yet
             </Text>
             <Text className="mt-1 text-center text-[12px] text-gray-500">
-              Claims you open or complete will show up in this list.
+              Claims you open or receive on your reports will show up in this
+              list.
             </Text>
           </View>
         ) : (
           <View className="mt-4 gap-3">
             {visible.map((claim) => {
-              const meta = STATUS[claim.status];
+              const meta = STATUS[claim.status] || STATUS.pending;
+              const report = claim.reports || {};
+              const isOwner = report.reporter_id === userId;
+              const canReview = isOwner && claim.status === "pending";
+
               return (
                 <View
                   key={claim.id}
@@ -122,38 +198,84 @@ export default function ClaimsScreen() {
                         {meta.label}
                       </Text>
                     </View>
-                    <Text className="text-[11px] text-gray-400">{claim.when}</Text>
+                    <Text className="text-[11px] text-gray-400">
+                      {timeAgo(claim.created_at)}
+                    </Text>
                   </View>
 
                   <Text className="mt-2 text-[15px] font-bold text-gray-900">
-                    {claim.title}
+                    {report.title || "Reported item"}
                   </Text>
 
                   <View className="mt-1 flex-row items-center">
                     <Ionicons name="location-outline" size={13} color="#8A938C" />
                     <Text className="ml-1 text-[12px] text-gray-500">
-                      {claim.place}
+                      {report.lat != null && report.lon != null
+                        ? `${Number(report.lat).toFixed(5)}, ${Number(report.lon).toFixed(5)}`
+                        : "Campus map"}
                     </Text>
                   </View>
 
-                  <View className="mt-3 flex-row items-center rounded-xl bg-[#FBFBF6] px-3 py-2">
-                    <Ionicons name="information-circle-outline" size={15} color="#8A938C" />
-                    <Text className="ml-2 flex-1 text-[12px] text-gray-600">
-                      {claim.note}
-                    </Text>
-                  </View>
+                  {claim.message ? (
+                    <View className="mt-3 flex-row items-center rounded-xl bg-[#FBFBF6] px-3 py-2">
+                      <Ionicons
+                        name="chatbubble-ellipses-outline"
+                        size={15}
+                        color="#8A938C"
+                      />
+                      <Text className="ml-2 flex-1 text-[12px] text-gray-600">
+                        {claim.message}
+                      </Text>
+                    </View>
+                  ) : null}
 
-                  {claim.status !== "done" ? (
-                    <Pressable className="mt-3 h-11 flex-row items-center justify-center rounded-xl bg-primary active:opacity-90">
+                  {canReview ? (
+                    <View className="mt-3 flex-row gap-2">
+                      <Pressable
+                        onPress={() => reviewClaim(claim, "approved")}
+                        className="h-11 flex-1 flex-row items-center justify-center rounded-xl bg-primary active:opacity-90"
+                      >
+                        <Ionicons name="checkmark" size={15} color="#fff" />
+                        <Text className="ml-1 text-[13px] font-semibold text-white">
+                          Approve
+                        </Text>
+                      </Pressable>
+                      <Pressable
+                        onPress={() => reviewClaim(claim, "rejected")}
+                        className="h-11 flex-1 flex-row items-center justify-center rounded-xl border border-[#E4E6D8] bg-white active:opacity-90"
+                      >
+                        <Text className="text-[13px] font-semibold text-[#B42318]">
+                          Decline
+                        </Text>
+                      </Pressable>
+                    </View>
+                  ) : claim.status === "approved" && isOwner ? (
+                    <Pressable
+                      onPress={() => reviewClaim(claim, "completed")}
+                      className="mt-3 h-11 flex-row items-center justify-center rounded-xl bg-[#0E4A38] active:opacity-90"
+                    >
                       <Text className="text-[13px] font-semibold text-white">
-                        Review claim
+                        Mark as handed over
                       </Text>
                     </Pressable>
-                  ) : (
+                  ) : claim.status === "completed" ? (
                     <View className="mt-3 h-11 flex-row items-center justify-center rounded-xl bg-[#EEF1F0]">
                       <Ionicons name="checkmark-circle" size={16} color="#4B554E" />
                       <Text className="ml-1.5 text-[13px] font-semibold text-[#4B554E]">
                         Completed
+                      </Text>
+                    </View>
+                  ) : (
+                    <View className="mt-3 flex-row items-center rounded-xl bg-[#FBFBF6] px-3 py-2.5">
+                      <Ionicons
+                        name="information-circle-outline"
+                        size={15}
+                        color="#8A938C"
+                      />
+                      <Text className="ml-2 flex-1 text-[12px] text-gray-600">
+                        {isOwner
+                          ? "Waiting for you to review this claim."
+                          : "Waiting for the finder to confirm."}
                       </Text>
                     </View>
                   )}

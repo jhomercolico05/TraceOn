@@ -1,11 +1,22 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
 
 import CampusMap from '../components/CampusMap'
-import { BUILDINGS, CAMPUS, ITEMS } from '../data/campusMap'
+import ItemDetailModal from '../components/ItemDetailModal'
+import { BUILDINGS, CAMPUS } from '../data/campusMap'
 import { supabase } from '../lib/supabase'
+import { useAuth } from '../context/AuthProvider'
 
 const COLORS = {
   bg: '#F7F3EA',
@@ -21,64 +32,146 @@ const COLORS = {
 
 const FILTERS = ['All', 'Lost', 'Found']
 
+function normalizeReport(row) {
+  return {
+    id: row.id,
+    title: row.title || 'Reported item',
+    description: row.description || '',
+    place: row.place || '',
+    type: (row.type || 'lost').toLowerCase(),
+    lat: Number(row.lat),
+    lon: Number(row.lon),
+    created_at: row.created_at,
+    status: row.status,
+    reporter_id: row.reporter_id,
+    category: row.category || null,
+    photo_url: row.photo_url || null,
+  }
+}
+
 export default function MapScreen({ navigation }) {
+  const { session } = useAuth()
   const [filter, setFilter] = useState('All')
   const [selectedId, setSelectedId] = useState(null)
   const [reports, setReports] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
+  const [error, setError] = useState('')
+  const [claiming, setClaiming] = useState(false)
+  const [claimed, setClaimed] = useState(false)
 
-  // Load reports from Supabase
-  useEffect(() => {
-    let isMounted = true;
-    supabase
+  const loadReports = useCallback(async () => {
+    setError('')
+    const { data, error: queryError } = await supabase
       .from('reports')
-      .select('id, type, title, lat, lon')
-      .order('id', { ascending: false })
-      .then(({ data }) => {
-        if (isMounted) setReports(data || []);
-      })
-      .catch((err) => {
-        console.error('Error loading reports:', err);
-      });
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+      .select('*, categories(label)')
+      .neq('status', 'closed')
+      .order('created_at', { ascending: false })
 
-  // Combine seed items with database reports for map display
-  const seedPins = ITEMS.filter(
+    if (queryError) {
+      // A missing optional column (e.g. photo_url) should not blank the map.
+      const fallback = await supabase
+        .from('reports')
+        .select('*')
+        .neq('status', 'closed')
+        .order('created_at', { ascending: false })
+
+      if (fallback.error) {
+        setError('Could not load reports right now.')
+        setReports([])
+        return
+      }
+
+      setReports((fallback.data || []).map(normalizeReport))
+      return
+    }
+
+    setReports(
+      (data || []).map((row) =>
+        normalizeReport({ ...row, category: row.categories?.label ?? null }),
+      ),
+    )
+  }, [])
+
+  useEffect(() => {
+    setLoading(true)
+    loadReports()
+      .catch(() => {})
+      .then(() => setLoading(false))
+  }, [loadReports, session?.user?.id])
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true)
+    await loadReports()
+    setRefreshing(false)
+  }, [loadReports])
+
+  const pins = reports.filter(
     (item) => filter === 'All' || item.type === filter.toLowerCase(),
   )
 
-  const reportPins = reports
-    .filter(
-      (r) =>
-        filter === 'All' ||
-        (r.type && r.type.toLowerCase() === filter.toLowerCase()),
-    )
-    .map((r) => ({
-      id: r.id,
-      title: r.title || 'Reported Item',
-      lat: r.lat,
-      lon: r.lon,
-      type: r.type || 'lost',
-      place: '',
-      category: 'Others',
-    }))
+  const selected = reports.find((item) => item.id === selectedId) || null
 
-  const allPins = [...seedPins, ...reportPins]
+  async function handleClaim() {
+    if (!selected || claiming) return
 
-  const selected = allPins.find((item) => item.id === selectedId)
+    const {
+      data: { user },
+    } = await supabase.auth.getUser()
 
-  const handleSelect = useCallback((id) => {
-    setSelectedId((current) => {
-      if (!id) return null
-      return current === id ? null : id
+    if (!user) {
+      Alert.alert('Sign in required', 'Please sign in to claim an item.')
+      return
+    }
+    if (user.id === selected.reporter_id) {
+      Alert.alert('This is your report', 'You cannot claim your own report.')
+      return
+    }
+
+    setClaiming(true)
+    const { error: claimError } = await supabase.from('claims').insert({
+      report_id: selected.id,
+      claimant_id: user.id,
+      message: `Hi! I believe "${selected.title}" is mine.`,
     })
-  }, [])
+    setClaiming(false)
+
+    if (claimError) {
+      if (/duplicate|unique/i.test(claimError.message)) {
+        setClaimed(true)
+        return
+      }
+      Alert.alert('Could not send claim', claimError.message)
+      return
+    }
+    setClaimed(true)
+  }
+
+  const handleSelect = useCallback(
+    (id) => {
+      if (!id) {
+        setSelectedId(null)
+        return
+      }
+      setClaimed(false)
+      setSelectedId(id)
+    },
+    [],
+  )
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <View style={styles.content}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={COLORS.primary}
+          />
+        }
+      >
         <View style={styles.headerRow}>
           <Pressable
             onPress={() => navigation?.goBack()}
@@ -130,7 +223,7 @@ export default function MapScreen({ navigation }) {
           </View>
 
           <View style={styles.countPill}>
-            <Text style={styles.countText}>{allPins.length} PINS</Text>
+            <Text style={styles.countText}>{pins.length} PINS</Text>
           </View>
         </View>
 
@@ -138,7 +231,7 @@ export default function MapScreen({ navigation }) {
           <CampusMap
             campus={CAMPUS}
             buildings={BUILDINGS}
-            items={allPins}
+            items={pins}
             filter={filter}
             selectedId={selectedId}
             onSelect={handleSelect}
@@ -147,7 +240,7 @@ export default function MapScreen({ navigation }) {
           <View pointerEvents="none" style={styles.hintPill}>
             <Ionicons name="location-outline" size={14} color={COLORS.primary} />
             <Text style={styles.hintText} numberOfLines={1}>
-              Tap a pin to preview an item.
+              Tap a pin to see the report.
             </Text>
           </View>
 
@@ -157,55 +250,49 @@ export default function MapScreen({ navigation }) {
             <View style={[styles.legendDot, { backgroundColor: COLORS.primary }]} />
             <Text style={styles.legendText}>Found</Text>
           </View>
+
+          {loading ? (
+            <View pointerEvents="none" style={styles.mapOverlay}>
+              <ActivityIndicator color={COLORS.primary} />
+              <Text style={styles.mapOverlayText}>Loading reports…</Text>
+            </View>
+          ) : pins.length === 0 ? (
+            <View pointerEvents="none" style={styles.mapOverlay}>
+              <Ionicons name="pin-outline" size={22} color={COLORS.muted} />
+              <Text style={styles.mapOverlayText}>
+                No {filter === 'All' ? '' : filter.toLowerCase()} reports on the map yet.
+              </Text>
+            </View>
+          ) : null}
         </View>
 
-        {selected ? (
-          <View style={styles.preview}>
-            <View
-              style={[
-                styles.previewDot,
-                {
-                  backgroundColor:
-                    selected.type === 'lost' ? COLORS.lost : COLORS.primary,
-                },
-              ]}
-            />
-            <View style={styles.previewText}>
-              <Text style={styles.previewTitle} numberOfLines={1}>
-                {selected.title}
-              </Text>
-              <Text style={styles.previewPlace} numberOfLines={1}>
-                {selected.place}
-              </Text>
-            </View>
-            <View
-              style={[
-                styles.typeBadge,
-                {
-                  backgroundColor:
-                    selected.type === 'lost' ? '#FBEAE8' : COLORS.pill,
-                },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.typeText,
-                  {
-                    color:
-                      selected.type === 'lost' ? COLORS.lost : COLORS.primary,
-                  },
-                ]}
-              >
-                {selected.type.toUpperCase()}
-              </Text>
-            </View>
-          </View>
-        ) : (
+        <View style={styles.footer}>
           <Text style={styles.note}>
-            Pins show reported locations, not live GPS.
+            {error
+              ? error
+              : 'Pins show reported locations, not live GPS. Pull down to refresh.'}
           </Text>
-        )}
-      </View>
+          <Pressable
+            onPress={() => navigation?.navigate('Report')}
+            style={styles.footerButton}
+          >
+            <Ionicons name="add-circle-outline" size={16} color={COLORS.primary} />
+            <Text style={styles.footerButtonText}>Add a report</Text>
+          </Pressable>
+        </View>
+      </ScrollView>
+
+      <ItemDetailModal
+        item={selected}
+        visible={Boolean(selected)}
+        onClose={() => {
+          setSelectedId(null)
+          setClaimed(false)
+        }}
+        onClaim={handleClaim}
+        claiming={claiming}
+        claimed={claimed}
+      />
     </SafeAreaView>
   )
 }
@@ -216,10 +303,9 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.bg,
   },
   content: {
-    flex: 1,
     paddingHorizontal: 20,
     paddingTop: 12,
-    paddingBottom: 10,
+    paddingBottom: 110,
   },
   headerRow: {
     flexDirection: 'row',
@@ -315,10 +401,8 @@ const styles = StyleSheet.create({
     letterSpacing: 0.8,
   },
   mapCard: {
-    flex: 1,
-    minHeight: 260,
+    height: 430,
     marginTop: 14,
-    marginBottom: 12,
     borderRadius: 26,
     borderWidth: 1,
     borderColor: COLORS.border,
@@ -379,52 +463,51 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '500',
   },
-  preview: {
+  mapOverlay: {
+    position: 'absolute',
+    left: 12,
+    right: 12,
+    bottom: 58,
+    borderRadius: 14,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    backgroundColor: 'rgba(255, 255, 255, 0.96)',
+    borderWidth: 1,
+    borderColor: '#E6E4D9',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    minHeight: 62,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surface,
+    gap: 8,
   },
-  previewDot: {
-    width: 11,
-    height: 11,
-    borderRadius: 999,
-  },
-  previewText: {
+  mapOverlayText: {
     flex: 1,
-  },
-  previewTitle: {
-    color: COLORS.text,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  previewPlace: {
-    marginTop: 2,
     color: COLORS.muted,
-    fontSize: 11,
+    fontSize: 12,
+    fontWeight: '500',
   },
-  typeBadge: {
-    height: 24,
-    paddingHorizontal: 9,
-    borderRadius: 999,
+  footer: {
+    marginTop: 14,
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-  },
-  typeText: {
-    fontSize: 9,
-    fontWeight: '700',
-    letterSpacing: 0.6,
+    justifyContent: 'space-between',
+    gap: 10,
   },
   note: {
-    paddingVertical: 14,
+    flex: 1,
     color: COLORS.muted,
     fontSize: 11,
-    textAlign: 'center',
+  },
+  footerButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 12,
+    height: 34,
+    borderRadius: 999,
+    backgroundColor: COLORS.pill,
+  },
+  footerButtonText: {
+    color: COLORS.primary,
+    fontSize: 12,
+    fontWeight: '700',
   },
 })

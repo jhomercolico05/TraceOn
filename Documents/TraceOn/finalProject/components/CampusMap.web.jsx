@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { buildCampusMapHtml } from './campusMapHtml'
 
 /**
@@ -6,12 +6,13 @@ import { buildCampusMapHtml } from './campusMapHtml'
  * iframe so its CSS cannot leak into the app, and the app talks to it through
  * postMessage.
  *
- * Pass `pickMode` to turn taps into dropped pins (used by the report form).
+ * The document is built once; later prop changes are pushed into the iframe so
+ * the map never reloads (which would reset the viewport and pins).
  */
 export default function CampusMap({
   campus,
   buildings,
-  items,
+  items = [],
   filter = 'All',
   selectedId,
   onSelect,
@@ -21,7 +22,12 @@ export default function CampusMap({
 }) {
   const frameRef = useRef(null)
   const [ready, setReady] = useState(false)
-  const html = buildCampusMapHtml({ campus, buildings, items, filter, pickMode, pin })
+  const initialHtml = useMemo(
+    () => buildCampusMapHtml({ campus, buildings, items, filter, pickMode, pin }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  )
+  const itemsKey = JSON.stringify(items)
 
   const post = useCallback((payload) => {
     const frame = frameRef.current
@@ -43,8 +49,6 @@ export default function CampusMap({
         onSelect?.(data.id ?? null)
       } else if (data.type === 'pick') {
         onPick?.({ lat: data.lat, lng: data.lng })
-      } else if (data.type === 'pin') {
-        onPick?.({ lat: data.lat, lng: data.lng })
       }
     }
 
@@ -56,6 +60,11 @@ export default function CampusMap({
     if (!ready) return
     post({ type: 'filter', filter: String(filter).toLowerCase() })
   }, [filter, post, ready])
+
+  useEffect(() => {
+    if (!ready) return
+    post({ type: 'items', items: JSON.parse(itemsKey) })
+  }, [itemsKey, post, ready])
 
   useEffect(() => {
     if (!ready) return
@@ -71,7 +80,7 @@ export default function CampusMap({
     <iframe
       ref={frameRef}
       title="CvSU Main Campus map"
-      srcDoc={html}
+      srcDoc={initialHtml}
       style={{ border: 0, width: '100%', height: '100%', display: 'block' }}
       sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
     />

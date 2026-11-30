@@ -420,6 +420,19 @@ export function buildCampusMapHtml({
 
       window.traceonSetFilter = applyFilter;
 
+      window.traceonSetItems = function (next) {
+        DATA.items = Array.isArray(next) ? next : [];
+        if (
+          currentFilter !== 'all' &&
+          !DATA.items.some(function (item) {
+            return item.id === selectedId;
+          })
+        ) {
+          selectedId = null;
+        }
+        renderPins();
+      };
+
       window.traceonSetSelected = function (value) {
         selectedId = value || null;
         renderPins();
@@ -444,6 +457,8 @@ export function buildCampusMapHtml({
 
         if (payload.type === 'filter') {
           applyFilter(payload.filter);
+        } else if (payload.type === 'items') {
+          window.traceonSetItems(payload.items);
         } else if (payload.type === 'select') {
           window.traceonSetSelected(payload.id);
         } else if (payload.type === 'pin') {

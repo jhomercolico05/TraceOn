@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { WebView } from 'react-native-webview'
 
 import { buildCampusMapHtml } from './campusMapHtml'
@@ -8,12 +8,13 @@ import { buildCampusMapHtml } from './campusMapHtml'
  * displayed in a WebView, so iOS and Android get the identical OSM map in
  * Expo Go without adding a native map SDK.
  *
- * Pass `pickMode` to turn taps into dropped pins (used by the report form).
+ * The HTML is built once and later changes are injected, so the map does not
+ * reload when reports finish loading.
  */
 export default function CampusMap({
   campus,
   buildings,
-  items,
+  items = [],
   filter = 'All',
   selectedId,
   onSelect,
@@ -23,9 +24,12 @@ export default function CampusMap({
 }) {
   const webviewRef = useRef(null)
   const [ready, setReady] = useState(false)
-  const [html] = useState(() =>
-    buildCampusMapHtml({ campus, buildings, items, filter, pickMode, pin }),
+  const html = useMemo(
+    () => buildCampusMapHtml({ campus, buildings, items, filter, pickMode, pin }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
   )
+  const itemsKey = JSON.stringify(items)
 
   const run = (script) => {
     webviewRef.current?.injectJavaScript(`${script}; true;`)
@@ -35,6 +39,11 @@ export default function CampusMap({
     if (!ready) return
     run(`window.traceonSetFilter(${JSON.stringify(String(filter).toLowerCase())})`)
   }, [filter, ready])
+
+  useEffect(() => {
+    if (!ready) return
+    run(`window.traceonSetItems(${itemsKey})`)
+  }, [itemsKey, ready])
 
   useEffect(() => {
     if (!ready) return

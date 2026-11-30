@@ -18,8 +18,13 @@ import { useAuth } from "../../context/AuthProvider";
 
 export default function LoginScreen({ navigation }) {
   const { signIn } = useAuth();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const isMock = String(process.env.EXPO_PUBLIC_SUPABASE_URL || "").includes(
+    "placeholder",
+  );
+  const [email, setEmail] = useState(
+    isMock ? "student@cvsu.edu.ph" : "",
+  );
+  const [password, setPassword] = useState(isMock ? "password123" : "");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 

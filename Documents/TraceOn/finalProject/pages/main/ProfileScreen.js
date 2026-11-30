@@ -1,13 +1,14 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { View, Text, ScrollView, Pressable } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 
 import { useAuth } from "../../context/AuthProvider";
+import { supabase } from "../../lib/supabase";
 
 const MENU = [
-  { key: "reports", label: "My reports", icon: "list-outline", hint: "12" },
-  { key: "saved", label: "Saved items", icon: "bookmark-outline", hint: "3" },
+  { key: "reports", label: "My reports", icon: "list-outline", hint: "" },
+  { key: "saved", label: "Saved items", icon: "bookmark-outline", hint: "" },
   {
     key: "notifications",
     label: "Notifications",
@@ -24,11 +25,40 @@ const MENU = [
 
 export default function ProfileScreen({ navigation }) {
   const { session, profile, signOut } = useAuth();
+  const [counts, setCounts] = useState({ reports: 0, returned: 0 });
+
+  const userId = session?.user?.id;
+
+  useEffect(() => {
+    if (!userId) return;
+    let active = true;
+
+    supabase
+      .from("reports")
+      .select("id, status")
+      .eq("reporter_id", userId)
+      .then(({ data }) => {
+        if (!active || !data) return;
+        setCounts({
+          reports: data.length,
+          returned: data.filter((row) => row.status === "returned").length,
+        });
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [userId]);
 
   const name = profile?.full_name || "Student";
   const email = profile?.email || session?.user?.email || "";
   const program = profile?.program || "CvSU Main Campus";
   const initial = name.trim().charAt(0).toUpperCase() || "S";
+  const menu = MENU.map((item) =>
+    item.key === "reports"
+      ? { ...item, hint: String(counts.reports) }
+      : item,
+  );
 
   return (
     <SafeAreaView className="flex-1 bg-[#F7F3EA]">
@@ -74,36 +104,15 @@ export default function ProfileScreen({ navigation }) {
           </View>
         </View>
 
-        {/* Stats */}
-        <View className="mt-3 flex-row gap-3">
-          {[
-            { label: "Reports", value: "12" },
-            { label: "Returned", value: "4" },
-            { label: "Trust score", value: "98" },
-          ].map((stat) => (
-            <View
-              key={stat.label}
-              className="flex-1 items-center rounded-2xl border border-[#E4E6D8] bg-white py-3"
-            >
-              <Text className="text-[18px] font-bold text-gray-900">
-                {stat.value}
-              </Text>
-              <Text className="mt-0.5 text-[11px] text-gray-500">
-                {stat.label}
-              </Text>
-            </View>
-          ))}
-        </View>
-
         {/* Menu */}
         <View className="mt-4 overflow-hidden rounded-2xl border border-[#E4E6D8] bg-white">
-          {MENU.map((item, index) => (
+          {menu.map((item, index) => (
             <Pressable
               key={item.key}
               accessibilityRole="button"
               accessibilityLabel={item.label}
               className={`flex-row items-center px-4 py-3.5 ${
-                index < MENU.length - 1 ? "border-b border-[#F0EFE7]" : ""
+                index < menu.length - 1 ? "border-b border-[#F0EFE7]" : ""
               }`}
             >
               <View className="h-9 w-9 items-center justify-center rounded-xl bg-[#F2F0E8]">
