@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useState } from 'react'
 import {
   ActivityIndicator,
   Image,
@@ -62,10 +62,13 @@ export default function ItemDetailModal({
   claimed = false,
 }) {
   const [imageFailed, setImageFailed] = useState(false)
+  const [lastItemId, setLastItemId] = useState(item?.id)
 
-  useEffect(() => {
+  // Reset the failed-image flag when the shown report changes.
+  if (item?.id !== lastItemId) {
+    setLastItemId(item?.id)
     setImageFailed(false)
-  }, [item?.id])
+  }
 
   if (!item) return null
 
