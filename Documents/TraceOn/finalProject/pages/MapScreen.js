@@ -56,7 +56,8 @@ export default function MapScreen({ navigation }) {
   const [selectedId, setSelectedId] = useState(null)
   const [showFullDetail, setShowFullDetail] = useState(false)
   const [pinCoords, setPinCoords] = useState(null)
-  const [mapWidth, setMapWidth] = useState(0)
+  const [mapSize, setMapSize] = useState({ width: 0, height: 0 })
+  const [cardSize, setCardSize] = useState({ width: 0, height: 0 })
   const [reports, setReports] = useState([])
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -175,6 +176,34 @@ export default function MapScreen({ navigation }) {
     [selectedId, showFullDetail],
   )
 
+  // Position the preview card just above the tapped pin, kept fully inside the
+  // map. If there is no room above the pin, show it below instead.
+  const previewPos =
+    selected && pinCoords
+      ? (() => {
+          const mapW = mapSize.width || 0
+          const mapH = mapSize.height || 0
+          const w = cardSize.width || 300
+          const h = cardSize.height || 280
+          const pad = 8
+          const gap = 18
+
+          let left = pinCoords.x - w / 2
+          left = Math.max(pad, Math.min(left, mapW - w - pad))
+
+          let top = pinCoords.y - h - gap
+          let tail = 'bottom'
+          if (top < pad) {
+            top = pinCoords.y + gap
+            tail = 'top'
+          }
+          top = Math.max(pad, Math.min(top, mapH - h - pad))
+
+          const tailLeft = Math.max(16, Math.min(pinCoords.x - left - 12, w - 40))
+          return { left, top, tail, tailLeft }
+        })()
+      : null
+
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView
@@ -243,7 +272,15 @@ export default function MapScreen({ navigation }) {
           </View>
         </View>
 
-        <View style={styles.mapCard} onLayout={(e) => setMapWidth(e.nativeEvent.layout.width)}>
+        <View
+          style={styles.mapCard}
+          onLayout={(e) =>
+            setMapSize({
+              width: e.nativeEvent.layout.width,
+              height: e.nativeEvent.layout.height,
+            })
+          }
+        >
           <CampusMap
             campus={CAMPUS}
             buildings={BUILDINGS}
@@ -267,17 +304,23 @@ export default function MapScreen({ navigation }) {
             <Text style={styles.legendText}>Found</Text>
           </View>
 
-          <View style={styles.previewOverlay}>
-            {selected && !showFullDetail && pinCoords ? (
+          <View pointerEvents="box-none" style={styles.previewOverlay}>
+            {selected && !showFullDetail && pinCoords && previewPos ? (
               <View
                 style={[
                   styles.previewCard,
                   {
                     position: 'absolute',
-                    top: pinCoords.y - 340,
-                    left: Math.max(10, Math.min(pinCoords.x - 160, mapWidth - 330)),
+                    top: previewPos.top,
+                    left: previewPos.left,
                   },
                 ]}
+                onLayout={(e) =>
+                  setCardSize({
+                    width: e.nativeEvent.layout.width,
+                    height: e.nativeEvent.layout.height,
+                  })
+                }
               >
                 <View style={styles.previewImageWrapper}>
                   {selected.photo_url ? (
@@ -357,8 +400,25 @@ export default function MapScreen({ navigation }) {
                     </Text>
                   </Pressable>
                 </Pressable>
-                <View style={styles.previewTail} />
               </View>
+            ) : null}
+
+            {selected && !showFullDetail && previewPos && cardSize.height ? (
+              <View
+                pointerEvents="none"
+                style={[
+                  styles.previewTail,
+                  previewPos.tail === 'top'
+                    ? {
+                        top: previewPos.top - 11,
+                        borderTopWidth: 0,
+                        borderBottomWidth: 12,
+                        borderBottomColor: '#FFFFFF',
+                      }
+                    : { top: previewPos.top + cardSize.height - 1 },
+                  { left: previewPos.left + previewPos.tailLeft },
+                ]}
+              />
             ) : null}
           </View>
 
@@ -629,7 +689,6 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     zIndex: 900,
-    pointerEvents: 'box-none',
   },
   previewCard: {
     width: '100%',
@@ -739,6 +798,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   previewTail: {
+    position: 'absolute',
     width: 0,
     height: 0,
     borderLeftWidth: 12,
@@ -747,6 +807,5 @@ const styles = StyleSheet.create({
     borderLeftColor: 'transparent',
     borderRightColor: 'transparent',
     borderTopColor: '#FFFFFF',
-    marginTop: -2,
   },
 })

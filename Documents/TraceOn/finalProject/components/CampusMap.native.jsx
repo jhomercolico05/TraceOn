@@ -72,7 +72,7 @@ export default function CampusMap({
     if (data.type === 'ready') {
       setReady(true)
     } else if (data.type === 'select') {
-      onSelect?.(data.id ?? null)
+      onSelect?.(data.id ?? null, { x: data.x, y: data.y })
     } else if (data.type === 'pick') {
       onPick?.({ lat: data.lat, lng: data.lng })
     }
