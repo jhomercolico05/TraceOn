@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import {
   ActivityIndicator,
   Image,
@@ -11,6 +11,9 @@ import {
 } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { BlurView } from 'expo-blur'
+
+import { supabase } from '../lib/supabase'
+import { useAuth } from '../context/AuthProvider'
 
 const TYPE_STYLE = {
   lost: { label: 'LOST', bg: '#FBEAE8', color: '#B42318', icon: 'alert-circle' },
@@ -61,13 +64,63 @@ export default function ItemDetailModal({
   claiming = false,
   claimed = false,
 }) {
+  const { session } = useAuth()
   const [imageFailed, setImageFailed] = useState(false)
   const [lastItemId, setLastItemId] = useState(item?.id)
+  const [saved, setSaved] = useState(false)
+  const [saving, setSaving] = useState(false)
 
   // Reset the failed-image flag when the shown report changes.
   if (item?.id !== lastItemId) {
     setLastItemId(item?.id)
     setImageFailed(false)
+    setSaved(false)
+  }
+
+  const userId = session?.user?.id
+  const itemId = item?.id
+
+  useEffect(() => {
+    let active = true
+    if (!userId || !itemId) {
+      return () => {
+        active = false
+      }
+    }
+
+    supabase
+      .from('saved_reports')
+      .select('report_id')
+      .eq('user_id', userId)
+      .eq('report_id', itemId)
+      .then(({ data }) => {
+        if (active) setSaved(Boolean(data?.length))
+      })
+
+    return () => {
+      active = false
+    }
+  }, [itemId, userId])
+
+  async function toggleSaved() {
+    if (!userId || !itemId || saving) return
+
+    const next = !saved
+    setSaved(next)
+    setSaving(true)
+
+    const { error } = next
+      ? await supabase
+          .from('saved_reports')
+          .insert({ user_id: userId, report_id: itemId })
+      : await supabase
+          .from('saved_reports')
+          .delete()
+          .eq('user_id', userId)
+          .eq('report_id', itemId)
+
+    setSaving(false)
+    if (error) setSaved(!next)
   }
 
   if (!item) return null
@@ -171,6 +224,34 @@ export default function ItemDetailModal({
                   </Text>
                 </View>
               )}
+
+              <Pressable
+                onPress={toggleSaved}
+                disabled={saving}
+                accessibilityRole="button"
+                accessibilityLabel={saved ? 'Remove from saved' : 'Save item'}
+                accessibilityState={{ selected: saved }}
+                style={{
+                  position: 'absolute',
+                  top: 12,
+                  right: 58,
+                  width: 36,
+                  height: 36,
+                  borderRadius: 999,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  backgroundColor: saved
+                    ? '#14614A'
+                    : 'rgba(17, 24, 20, 0.55)',
+                  opacity: saving ? 0.7 : 1,
+                }}
+              >
+                <Ionicons
+                  name={saved ? 'bookmark' : 'bookmark-outline'}
+                  size={17}
+                  color="#FFFFFF"
+                />
+              </Pressable>
 
               <Pressable
                 onPress={onClose}

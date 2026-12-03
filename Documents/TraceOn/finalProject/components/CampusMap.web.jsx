@@ -15,6 +15,7 @@ export default function CampusMap({
   items = [],
   filter = 'All',
   selectedId,
+  focusId,
   onSelect,
   pickMode = false,
   pin = null,
@@ -70,6 +71,11 @@ export default function CampusMap({
     if (!ready) return
     post({ type: 'select', id: selectedId })
   }, [post, ready, selectedId])
+
+  useEffect(() => {
+    if (!ready || !focusId) return
+    post({ type: 'focus', id: focusId })
+  }, [focusId, post, ready])
 
   useEffect(() => {
     if (!ready) return

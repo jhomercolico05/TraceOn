@@ -17,6 +17,7 @@ export default function CampusMap({
   items = [],
   filter = 'All',
   selectedId,
+  focusId,
   onSelect,
   pickMode = false,
   pin = null,
@@ -49,6 +50,11 @@ export default function CampusMap({
     if (!ready) return
     run(`window.traceonSetSelected(${JSON.stringify(selectedId || '')})`)
   }, [ready, selectedId])
+
+  useEffect(() => {
+    if (!ready || !focusId) return
+    run(`window.traceonSetFocus(${JSON.stringify(focusId)})`)
+  }, [focusId, ready])
 
   useEffect(() => {
     if (!ready) return

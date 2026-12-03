@@ -258,6 +258,7 @@ export function buildCampusMapHtml({
       var campus = DATA.campus;
       var currentFilter = (DATA.filter || 'all').toLowerCase();
       var selectedId = null;
+      var focusId = null;
       var pickMode = !!DATA.pickMode;
       var picked = DATA.pin ? [DATA.pin.lat, DATA.pin.lon] : null;
 
@@ -444,6 +445,29 @@ export function buildCampusMapHtml({
         renderPick();
       };
 
+      // Centre the map on a report and report its on-screen position back to
+      // the host, so a popup can be anchored to that pin immediately.
+      window.traceonSetFocus = function (value) {
+        focusId = value || null;
+        if (!focusId) return;
+
+        var item = DATA.items.find(function (row) {
+          return row.id === focusId;
+        });
+        if (!item) return;
+
+        selectedId = focusId;
+        map.setView(
+          [item.lat, item.lon],
+          Math.max(map.getZoom(), 17),
+          { animate: false },
+        );
+        renderPins();
+
+        var point = map.latLngToContainerPoint([item.lat, item.lon]);
+        post({ type: 'select', id: focusId, x: point.x, y: point.y });
+      };
+
       function receive(raw) {
         if (!raw) return;
 
@@ -464,6 +488,8 @@ export function buildCampusMapHtml({
           window.traceonSetSelected(payload.id);
         } else if (payload.type === 'pin') {
           window.traceonSetPin(payload.lat, payload.lng);
+        } else if (payload.type === 'focus') {
+          window.traceonSetFocus(payload.id);
         }
       }
 
@@ -493,6 +519,7 @@ export function buildCampusMapHtml({
         renderPins();
         renderPick();
         post({ type: 'ready' });
+        if (focusId) window.traceonSetFocus(focusId);
       }
 
       if (document.readyState === 'complete') {

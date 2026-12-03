@@ -41,7 +41,13 @@ export default function ReportScreen({ navigation }) {
   const [photo, setPhoto] = useState(null);
   const [pin, setPin] = useState(null);
   const [error, setError] = useState("");
-  const [posted, setPosted] = useState(false);
+  const [postedReport, setPostedReport] = useState(null);
+  const [successPin, setSuccessPin] = useState(null);
+  const [successMapSize, setSuccessMapSize] = useState({ width: 0, height: 0 });
+  const [successCardSize, setSuccessCardSize] = useState({
+    width: 0,
+    height: 0,
+  });
   const [submitting, setSubmitting] = useState(false);
   const [categories, setCategories] = useState([]);
 
@@ -177,18 +183,41 @@ export default function ReportScreen({ navigation }) {
 
       if (photoUrl) payload.photo_url = photoUrl;
 
-      let { error: insertError } = await supabase.from("reports").insert(payload);
+      let { data: inserted, error: insertError } = await supabase
+        .from("reports")
+        .insert(payload)
+        .select()
+        .single();
 
       // Older databases may not have the photo_url column yet; keep the report
       // and drop only the photo instead of losing the whole submission.
       if (insertError && photoUrl) {
         const { photo_url, ...withoutPhoto } = payload;
-        const retry = await supabase.from("reports").insert(withoutPhoto);
+        const retry = await supabase
+          .from("reports")
+          .insert(withoutPhoto)
+          .select()
+          .single();
+        inserted = retry.data;
         insertError = retry.error;
       }
 
       if (insertError && !IS_MOCK) throw insertError;
-      setPosted(true);
+
+      setSuccessPin(null);
+      setPostedReport({
+        ...(inserted || {}),
+        id: inserted?.id || `offline-${Date.now()}`,
+        title: titleTrimmed,
+        description: description.trim(),
+        type: kind,
+        status: inserted?.status || "open",
+        category: categoryRow?.label || category,
+        lat: Number(pin.lat),
+        lon: Number(pin.lng),
+        photo_url: inserted?.photo_url || photoUrl,
+        created_at: inserted?.created_at || new Date().toISOString(),
+      });
     } catch (err) {
       setError(err.message || "Could not post the report. Please try again.");
     } finally {
@@ -203,37 +232,156 @@ export default function ReportScreen({ navigation }) {
     setPhoto(null);
     setPin(null);
     setError("");
-    setPosted(false);
+    setSuccessPin(null);
+    setPostedReport(null);
   }
 
-  if (posted) {
+  const successPos = postedReport && successPin
+    ? (() => {
+        const mapW = successMapSize.width || 0;
+        const mapH = successMapSize.height || 0;
+        const w = successCardSize.width || 280;
+        const h = successCardSize.height || 150;
+        const pad = 10;
+        const gap = 18;
+
+        let left = successPin.x - w / 2;
+        left = Math.max(pad, Math.min(left, mapW - w - pad));
+
+        let top = successPin.y - h - gap;
+        if (top < pad) top = successPin.y + gap;
+        top = Math.max(pad, Math.min(top, mapH - h - pad));
+
+        return { left, top };
+      })()
+    : null;
+
+  if (postedReport) {
     return (
-      <SafeAreaView className="flex-1 bg-[#F7F3EA]">
-        <View className="flex-1 items-center justify-center px-6">
-          <View className="h-16 w-16 items-center justify-center rounded-full bg-primary/10">
-            <Ionicons name="checkmark-circle" size={38} color="#14614A" />
+      <SafeAreaView className="flex-1 bg-background">
+        <View className="flex-row items-center px-4 py-3">
+          <Pressable
+            onPress={() => navigation?.navigate("Home")}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Close"
+            className="h-9 w-9 items-center justify-center rounded-full border border-border bg-card"
+          >
+            <Ionicons name="close" size={18} color="#0E4A38" />
+          </Pressable>
+          <View className="ml-3 flex-1">
+            <Text className="text-[11px] font-semibold tracking-widest text-primary">
+              REPORT POSTED
+            </Text>
+            <Text className="text-lg font-bold text-foreground">
+              Pinned on the campus map
+            </Text>
           </View>
-          <Text className="mt-4 text-[22px] font-bold text-gray-900">
-            Report posted
-          </Text>
-          <Text className="mt-2 text-center text-[13px] leading-5 text-gray-500">
-            {title.trim()} is now on the community wall and pinned on the map.
-            We will alert you when a possible match appears.
-          </Text>
-          <View className="mt-6 w-full flex-row gap-3">
-            <Pressable
-              onPress={() => navigation?.navigate("Map")}
-              className="h-12 flex-1 flex-row items-center justify-center rounded-2xl bg-primary"
+        </View>
+
+        <View
+          className="mx-4 mb-4 overflow-hidden rounded-3xl border border-border"
+          style={{ flex: 1 }}
+          onLayout={(e) =>
+            setSuccessMapSize({
+              width: e.nativeEvent.layout.width,
+              height: e.nativeEvent.layout.height,
+            })
+          }
+        >
+          <CampusMap
+            campus={CAMPUS}
+            buildings={BUILDINGS}
+            items={[postedReport]}
+            selectedId={postedReport.id}
+            focusId={postedReport.id}
+            onSelect={(_id, coords) => {
+              if (coords) setSuccessPin(coords);
+            }}
+          />
+
+          <View
+            pointerEvents="box-none"
+            style={{
+              position: "absolute",
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+            }}
+          >
+            <View
+              style={[
+                successPos
+                  ? {
+                      position: "absolute",
+                      left: successPos.left,
+                      top: successPos.top,
+                    }
+                  : { position: "absolute", left: 16, right: 16, bottom: 18 },
+                { alignItems: "center" },
+              ]}
+              pointerEvents="box-none"
             >
-              <Ionicons name="map-outline" size={18} color="#fff" />
-              <Text className="ml-2 font-semibold text-white">View on map</Text>
-            </Pressable>
-            <Pressable
-              onPress={reset}
-              className="h-12 flex-1 items-center justify-center rounded-2xl border border-[#E4E6D8] bg-white"
-            >
-              <Text className="font-semibold text-gray-700">Report another</Text>
-            </Pressable>
+              <View
+                className="rounded-2xl border border-border bg-card p-3"
+                style={{ width: 280 }}
+                onLayout={(e) =>
+                  setSuccessCardSize({
+                    width: e.nativeEvent.layout.width,
+                    height: e.nativeEvent.layout.height,
+                  })
+                }
+              >
+                <View className="flex-row items-center">
+                  <View className="h-9 w-9 items-center justify-center rounded-full bg-primary/10">
+                    <Ionicons
+                      name="checkmark-circle"
+                      size={22}
+                      color="#14614A"
+                    />
+                  </View>
+                  <View className="ml-2 flex-1">
+                    <Text className="text-sm font-bold text-foreground">
+                      Report posted
+                    </Text>
+                    <Text
+                      numberOfLines={1}
+                      className="text-[11px] text-muted-foreground"
+                    >
+                      {postedReport.title}
+                    </Text>
+                  </View>
+                </View>
+
+                <Text className="mt-2 text-[11px] leading-4 text-muted-foreground">
+                  It is now live on the community wall. We will notify you when
+                  someone claims it.
+                </Text>
+
+                <View className="mt-3 flex-row gap-2">
+                  <Pressable
+                    onPress={() => navigation?.navigate("Map")}
+                    accessibilityRole="button"
+                    className="h-9 flex-1 flex-row items-center justify-center rounded-xl bg-primary"
+                  >
+                    <Ionicons name="map-outline" size={14} color="#FFFFFF" />
+                    <Text className="ml-1.5 text-[12px] font-semibold text-primary-foreground">
+                      View map
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={reset}
+                    accessibilityRole="button"
+                    className="h-9 flex-1 items-center justify-center rounded-xl border border-border bg-card"
+                  >
+                    <Text className="text-[12px] font-semibold text-foreground">
+                      Report another
+                    </Text>
+                  </Pressable>
+                </View>
+              </View>
+            </View>
           </View>
         </View>
       </SafeAreaView>

@@ -123,6 +123,19 @@ export function AuthProvider({ children }) {
     };
   }, [userId]);
 
+  const refreshProfile = useCallback(async () => {
+    if (!userId) {
+      setProfile(null);
+      return;
+    }
+    const { data } = await supabase
+      .from("profiles")
+      .select("*")
+      .eq("id", userId)
+      .single();
+    if (data) setProfile(data);
+  }, [userId]);
+
   const signIn = useCallback(async (email, password) => {
     const cleanEmail = email.trim().toLowerCase();
 
@@ -215,8 +228,16 @@ export function AuthProvider({ children }) {
   }, []);
 
   const value = useMemo(
-    () => ({ session, profile, loading, signIn, signUp, signOut }),
-    [session, profile, loading, signIn, signUp, signOut],
+    () => ({
+      session,
+      profile,
+      loading,
+      signIn,
+      signUp,
+      signOut,
+      refreshProfile,
+    }),
+    [session, profile, loading, signIn, signUp, signOut, refreshProfile],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
