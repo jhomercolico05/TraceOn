@@ -92,7 +92,7 @@ function EmptyState({ icon, title, body }) {
 
 export default function ProfileScreen({ navigation }) {
   const { session, profile, signOut, refreshProfile } = useAuth();
-  const [counts, setCounts] = useState({ reports: 0, returned: 0, saved: 0 });
+  const [counts, setCounts] = useState({ reports: 0, saved: 0 });
   const [unread, setUnread] = useState(0);
   const [panel, setPanel] = useState(null);
   const [panelLoading, setPanelLoading] = useState(false);
@@ -111,7 +111,7 @@ export default function ProfileScreen({ navigation }) {
     if (!userId) return;
 
     const [reportsResult, savedResult, unreadResult] = await Promise.all([
-      supabase.from("reports").select("id, status").eq("reporter_id", userId),
+      supabase.from("reports").select("id").eq("reporter_id", userId),
       supabase.from("saved_reports").select("report_id").eq("user_id", userId),
       supabase
         .from("notifications")
@@ -124,8 +124,6 @@ export default function ProfileScreen({ navigation }) {
       setCounts((current) => ({
         ...current,
         reports: reportsResult.data.length,
-        returned: reportsResult.data.filter((row) => row.status === "returned")
-          .length,
       }));
     }
     if (savedResult.data) {
@@ -778,27 +776,6 @@ export default function ProfileScreen({ navigation }) {
               {program}
             </Text>
           </View>
-        </View>
-
-        {/* Counts */}
-        <View className="mt-3 flex-row gap-2">
-          {[
-            { label: "Reports", value: counts.reports },
-            { label: "Returned", value: counts.returned },
-            { label: "Saved", value: counts.saved },
-          ].map((stat) => (
-            <View
-              key={stat.label}
-              className="flex-1 rounded-2xl border border-border bg-card px-3 py-3"
-            >
-              <Text className="text-lg font-bold text-foreground">
-                {stat.value}
-              </Text>
-              <Text className="mt-0.5 text-[10px] font-semibold tracking-wide text-muted-foreground">
-                {stat.label.toUpperCase()}
-              </Text>
-            </View>
-          ))}
         </View>
 
         {/* Menu */}
