@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
   Linking,
   Modal,
@@ -13,9 +14,14 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
+import * as ImagePicker from "expo-image-picker";
 
 import { useAuth } from "../../context/AuthProvider";
 import { supabase } from "../../lib/supabase";
+import DateField, {
+  dateInputToIso,
+  isoToDateInput,
+} from "../../components/DateField";
 
 const MENU = [
   { key: "reports", label: "My reports", icon: "list-outline" },
@@ -105,6 +111,25 @@ export default function ProfileScreen({ navigation }) {
   const [editStudentNo, setEditStudentNo] = useState("");
   const [savingProfile, setSavingProfile] = useState(false);
 
+  // Avatar upload
+  const [avatarUploading, setAvatarUploading] = useState(false);
+  const [avatarError, setAvatarError] = useState("");
+
+  // Edit-report sheet
+  const [editing, setEditing] = useState(null);
+  const [editForm, setEditForm] = useState({
+    title: "",
+    description: "",
+    type: "lost",
+    category: "",
+    occurred: "",
+  });
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editError, setEditError] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmReturn, setConfirmReturn] = useState(false);
+  const [categoryOptions, setCategoryOptions] = useState([]);
+
   const userId = session?.user?.id;
 
   const loadSummary = useCallback(async () => {
@@ -139,6 +164,21 @@ export default function ProfileScreen({ navigation }) {
   }, [loadSummary]);
 
   useEffect(() => {
+    if (!userId) return;
+    let active = true;
+    supabase
+      .from("categories")
+      .select("id, label")
+      .order("id")
+      .then(({ data }) => {
+        if (active && data) setCategoryOptions(data);
+      });
+    return () => {
+      active = false;
+    };
+  }, [userId]);
+
+  useEffect(() => {
     if (!panel || !userId) return;
     let active = true;
 
@@ -160,7 +200,9 @@ export default function ProfileScreen({ navigation }) {
       if (panel === "reports") {
         const withCategory = await supabase
           .from("reports")
-          .select("id, title, type, status, created_at, categories(label)")
+          .select(
+            "id, title, description, type, status, created_at, occurred_at, category_id, categories(label)",
+          )
           .eq("reporter_id", userId)
           .order("created_at", { ascending: false });
 
@@ -168,7 +210,9 @@ export default function ProfileScreen({ navigation }) {
           ? (
               await supabase
                 .from("reports")
-                .select("id, title, type, status, created_at")
+                .select(
+                  "id, title, description, type, status, created_at, occurred_at, category_id",
+                )
                 .eq("reporter_id", userId)
                 .order("created_at", { ascending: false })
             ).data
@@ -273,12 +317,100 @@ export default function ProfileScreen({ navigation }) {
 
   async function openNotification(notification) {
     await markRead(notification);
+
     if (
       notification.type === "claim" ||
       notification.type === "claim_status"
     ) {
       closePanel();
       navigation?.navigate("Claims");
+      return;
+    }
+
+    if (notification.report_id) {
+      closePanel();
+      navigation?.navigate("Home", { reportId: notification.report_id });
+    }
+  }
+
+  async function pickAvatar() {
+    if (avatarUploading) return;
+
+    try {
+      if (Platform.OS !== "web") {
+        const permission =
+          await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!permission.granted) {
+          setAvatarError("Allow photo access to change your photo.");
+          return;
+        }
+      }
+
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"],
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.7,
+      });
+
+      if (result.canceled || !result.assets?.[0]?.uri) return;
+
+      setAvatarUploading(true);
+      setAvatarError("");
+
+      const uri = result.assets[0].uri;
+      const response = await fetch(uri);
+      const buffer = await response.arrayBuffer();
+      const mime = response.headers?.get?.("content-type") || "";
+      const fromUri = /\.([a-z0-9]{2,5})(?:[?#]|$)/i.exec(uri)?.[1];
+      const extension = (
+        fromUri || (mime.includes("png") ? "png" : "jpg")
+      )
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, "");
+      const path = `${userId}/avatar-${Date.now()}.${extension}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from("report-photos")
+        .upload(path, buffer, {
+          contentType: mime.startsWith("image/") ? mime : `image/${extension}`,
+          upsert: false,
+        });
+
+      if (uploadError) {
+        setAvatarError("Could not upload your photo. Try again.");
+        return;
+      }
+
+      const { data } = supabase.storage
+        .from("report-photos")
+        .getPublicUrl(path);
+      const avatarUrl = data?.publicUrl ?? null;
+      if (!avatarUrl) return;
+
+      const { error: updateError } = await supabase
+        .from("profiles")
+        .update({ avatar_url: avatarUrl })
+        .eq("id", userId);
+
+      if (updateError) {
+        // Older databases do not have profiles.avatar_url yet; keep the photo
+        // in auth metadata so the feature still works.
+        const { error: metaError } = await supabase.auth.updateUser({
+          data: { avatar_url: avatarUrl },
+        });
+
+        if (metaError) {
+          setAvatarError("Could not save your photo. Try again.");
+          return;
+        }
+      }
+
+      await refreshProfile();
+    } catch {
+      setAvatarError("Could not open the photo picker.");
+    } finally {
+      setAvatarUploading(false);
     }
   }
 
@@ -301,6 +433,148 @@ export default function ProfileScreen({ navigation }) {
       .delete()
       .eq("user_id", userId)
       .eq("report_id", reportId);
+  }
+
+  function openEdit(report) {
+    setEditing(report);
+    setEditForm({
+      title: report.title || "",
+      description: report.description || "",
+      type: report.type === "found" ? "found" : "lost",
+      category: report.categories?.label || "",
+      occurred: isoToDateInput(report.occurred_at),
+    });
+    setEditError("");
+    setConfirmDelete(false);
+    setConfirmReturn(false);
+  }
+
+  function closeEdit() {
+    setEditing(null);
+    setEditError("");
+    setConfirmDelete(false);
+    setConfirmReturn(false);
+  }
+
+  function patchReport(reportId, patch) {
+    setReports((current) =>
+      current.map((row) => (row.id === reportId ? { ...row, ...patch } : row)),
+    );
+  }
+
+  async function saveEdit() {
+    if (!editing || savingEdit) return;
+
+    const cleanTitle = editForm.title.trim();
+    if (cleanTitle.length < 3) {
+      setEditError("Title must be at least 3 characters long.");
+      return;
+    }
+    if (cleanTitle.length > 120) {
+      setEditError("Title must be at most 120 characters long.");
+      return;
+    }
+
+    const occurredIso = editForm.occurred.trim()
+      ? dateInputToIso(editForm.occurred)
+      : null;
+    if (editForm.occurred.trim() && !occurredIso) {
+      setEditError("Enter the date as YYYY-MM-DD, or tap Today.");
+      return;
+    }
+
+    const categoryRow = categoryOptions.find(
+      (row) => row.label === editForm.category,
+    );
+
+    setSavingEdit(true);
+    setEditError("");
+
+    const { error } = await supabase
+      .from("reports")
+      .update({
+        title: cleanTitle,
+        description: editForm.description.trim(),
+        type: editForm.type,
+        category_id: categoryRow?.id ?? null,
+        occurred_at: occurredIso,
+      })
+      .eq("id", editing.id)
+      .eq("reporter_id", userId);
+
+    setSavingEdit(false);
+
+    if (error) {
+      setEditError(error.message);
+      return;
+    }
+
+    patchReport(editing.id, {
+      title: cleanTitle,
+      description: editForm.description.trim(),
+      type: editForm.type,
+      category_id: categoryRow?.id ?? null,
+      occurred_at: occurredIso,
+      categories: categoryRow ? { label: categoryRow.label } : null,
+    });
+    closeEdit();
+  }
+
+  async function deleteReport() {
+    if (!editing || savingEdit) return;
+
+    setSavingEdit(true);
+    setEditError("");
+
+    const { error } = await supabase
+      .from("reports")
+      .delete()
+      .eq("id", editing.id)
+      .eq("reporter_id", userId);
+
+    setSavingEdit(false);
+
+    if (error) {
+      setEditError(error.message);
+      return;
+    }
+
+    setReports((current) => current.filter((row) => row.id !== editing.id));
+    setCounts((current) => ({
+      ...current,
+      reports: Math.max(0, current.reports - 1),
+    }));
+    closeEdit();
+  }
+
+  async function markReturned() {
+    if (!editing || savingEdit) return;
+
+    setSavingEdit(true);
+    setEditError("");
+
+    const { error } = await supabase
+      .from("reports")
+      .update({ status: "returned" })
+      .eq("id", editing.id)
+      .eq("reporter_id", userId);
+
+    if (error) {
+      setSavingEdit(false);
+      setEditError(error.message);
+      return;
+    }
+
+    // Any claims still waiting no longer matter once the owner has the item back.
+    await supabase
+      .from("claims")
+      .update({ status: "rejected" })
+      .eq("report_id", editing.id)
+      .eq("status", "pending");
+
+    setSavingEdit(false);
+    patchReport(editing.id, { status: "returned" });
+    closeEdit();
   }
 
   async function saveProfile() {
@@ -339,6 +613,10 @@ export default function ProfileScreen({ navigation }) {
   const email = profile?.email || session?.user?.email || "";
   const program = profile?.program || "CvSU Main Campus";
   const initial = name.trim().charAt(0).toUpperCase() || "S";
+  // The column is the source of truth once the migration is applied; fall back
+  // to auth metadata so avatars still work on an un-migrated database.
+  const avatarUrl =
+    profile?.avatar_url || session?.user?.user_metadata?.avatar_url || "";
 
   const menu = MENU.map((item) => {
     if (item.key === "reports") {
@@ -371,12 +649,10 @@ export default function ProfileScreen({ navigation }) {
           return (
             <Pressable
               key={report.id}
-              onPress={() => {
-                closePanel();
-                navigation?.navigate("Map");
-              }}
+              onPress={() => openEdit(report)}
               accessibilityRole="button"
-              className="rounded-2xl border border-border bg-card p-4"
+              accessibilityLabel={`Edit ${report.title || "report"}`}
+              className="rounded-2xl border border-border bg-card p-4 active:opacity-90"
             >
               <View className="flex-row items-center justify-between">
                 <View
@@ -437,29 +713,39 @@ export default function ProfileScreen({ navigation }) {
               key={`${report.id}-${entry.created_at}`}
               className="flex-row items-center rounded-2xl border border-border bg-card p-3"
             >
-              <View
-                className={`h-9 w-9 items-center justify-center rounded-xl ${typeStyle(
-                  report.type,
-                )}`}
+              <Pressable
+                onPress={() => {
+                  closePanel();
+                  navigation?.navigate("Home", { reportId: report.id });
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={`Open ${report.title || "saved item"}`}
+                className="flex-1 flex-row items-center active:opacity-90"
               >
-                <Ionicons
-                  name={report.type === "found" ? "checkmark" : "alert"}
-                  size={17}
-                  color={report.type === "found" ? "#14614A" : "#B42318"}
-                />
-              </View>
-              <View className="ml-3 flex-1">
-                <Text
-                  numberOfLines={1}
-                  className="text-sm font-semibold text-card-foreground"
+                <View
+                  className={`h-9 w-9 items-center justify-center rounded-xl ${typeStyle(
+                    report.type,
+                  )}`}
                 >
-                  {report.title || "Reported item"}
-                </Text>
-                <Text className="mt-0.5 text-[11px] text-muted-foreground">
-                  {report.categories?.label || "Campus map"} ·{" "}
-                  {timeAgo(report.created_at)}
-                </Text>
-              </View>
+                  <Ionicons
+                    name={report.type === "found" ? "checkmark" : "alert"}
+                    size={17}
+                    color={report.type === "found" ? "#14614A" : "#B42318"}
+                  />
+                </View>
+                <View className="ml-3 flex-1">
+                  <Text
+                    numberOfLines={1}
+                    className="text-sm font-semibold text-card-foreground"
+                  >
+                    {report.title || "Reported item"}
+                  </Text>
+                  <Text className="mt-0.5 text-[11px] text-muted-foreground">
+                    {report.categories?.label || "Campus map"} ·{" "}
+                    {timeAgo(report.created_at)}
+                  </Text>
+                </View>
+              </Pressable>
               <Pressable
                 onPress={() => removeSaved(entry)}
                 hitSlop={8}
@@ -746,11 +1032,33 @@ export default function ProfileScreen({ navigation }) {
         {/* Identity card */}
         <View className="mt-4 rounded-2xl bg-primary p-5">
           <View className="flex-row items-center">
-            <View className="h-14 w-14 items-center justify-center rounded-full bg-primary-foreground/15">
-              <Text className="text-[22px] font-bold text-primary-foreground">
-                {initial}
-              </Text>
-            </View>
+            <Pressable
+              onPress={pickAvatar}
+              disabled={avatarUploading}
+              accessibilityRole="button"
+              accessibilityLabel="Change profile photo"
+              className="h-14 w-14 items-center justify-center overflow-hidden rounded-full bg-primary-foreground/15"
+            >
+              {avatarUrl ? (
+                <Image
+                  source={{ uri: avatarUrl }}
+                  className="h-full w-full"
+                  resizeMode="cover"
+                />
+              ) : (
+                <Text className="text-[22px] font-bold text-primary-foreground">
+                  {initial}
+                </Text>
+              )}
+
+              <View className="absolute bottom-0 right-0 h-5 w-5 items-center justify-center rounded-full border border-primary bg-primary-foreground">
+                {avatarUploading ? (
+                  <ActivityIndicator size="small" color="#14614A" />
+                ) : (
+                  <Ionicons name="camera" size={11} color="#14614A" />
+                )}
+              </View>
+            </Pressable>
             <View className="ml-3 flex-1">
               <Text className="text-[18px] font-bold text-primary-foreground">
                 {name}
@@ -776,6 +1084,15 @@ export default function ProfileScreen({ navigation }) {
               {program}
             </Text>
           </View>
+
+          {avatarError ? (
+            <View className="mt-2 flex-row items-center rounded-xl bg-primary-foreground/10 px-3 py-2">
+              <Ionicons name="alert-circle" size={14} color="#FFFFFF" />
+              <Text className="ml-2 flex-1 text-[11px] text-primary-foreground/90">
+                {avatarError}
+              </Text>
+            </View>
+          ) : null}
         </View>
 
         {/* Menu */}
@@ -887,6 +1204,285 @@ export default function ProfileScreen({ navigation }) {
               ) : (
                 renderPanel()
               )}
+            </ScrollView>
+          </KeyboardAvoidingView>
+        </SafeAreaView>
+      </Modal>
+
+      <Modal
+        visible={Boolean(editing)}
+        animationType="slide"
+        onRequestClose={closeEdit}
+      >
+        <SafeAreaView className="flex-1 bg-background">
+          <View className="flex-row items-center border-b border-border px-4 py-3">
+            <Pressable
+              onPress={closeEdit}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Close editor"
+              className="h-9 w-9 items-center justify-center rounded-full bg-card"
+            >
+              <Ionicons name="close" size={20} color="#0E4A38" />
+            </Pressable>
+            <Text className="ml-3 flex-1 text-lg font-bold text-foreground">
+              Edit report
+            </Text>
+            {editing ? (
+              <View
+                className={`rounded-full px-2 py-0.5 ${
+                  (REPORT_STATUS[editing.status] || REPORT_STATUS.open).badge
+                }`}
+              >
+                <Text
+                  className={`text-[9px] font-bold tracking-wide ${
+                    (REPORT_STATUS[editing.status] || REPORT_STATUS.open).text
+                  }`}
+                >
+                  {(REPORT_STATUS[editing.status] || REPORT_STATUS.open).label}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+
+          <KeyboardAvoidingView
+            behavior={Platform.OS === "ios" ? "padding" : undefined}
+            className="flex-1"
+          >
+            <ScrollView
+              className="px-4"
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+              contentContainerClassName="pb-10"
+            >
+              {confirmDelete || confirmReturn ? (
+                <View className="mt-4 rounded-2xl border border-destructive/30 bg-destructive/10 p-4">
+                  <Text className="text-[13px] font-semibold text-destructive">
+                    {confirmDelete
+                      ? "Delete this report permanently?"
+                      : "Mark this item as returned?"}
+                  </Text>
+                  <Text className="mt-1 text-[12px] leading-5 text-destructive/80">
+                    {confirmDelete
+                      ? "This also removes its claims and saved copies. This cannot be undone."
+                      : "The report will show as returned and any pending claims will be closed."}
+                  </Text>
+                  <View className="mt-3 flex-row gap-2">
+                    <Pressable
+                      onPress={() => {
+                        setConfirmDelete(false);
+                        setConfirmReturn(false);
+                      }}
+                      className="h-10 flex-1 items-center justify-center rounded-xl border border-border bg-card"
+                    >
+                      <Text className="text-[12px] font-semibold text-foreground">
+                        Cancel
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={confirmDelete ? deleteReport : markReturned}
+                      disabled={savingEdit}
+                      className={`h-10 flex-1 items-center justify-center rounded-xl ${
+                        confirmDelete ? "bg-destructive" : "bg-primary"
+                      } ${savingEdit ? "opacity-60" : "active:opacity-90"}`}
+                    >
+                      {savingEdit ? (
+                        <ActivityIndicator color="#FFFFFF" size="small" />
+                      ) : (
+                        <Text className="text-[12px] font-semibold text-white">
+                          {confirmDelete ? "Delete report" : "Mark returned"}
+                        </Text>
+                      )}
+                    </Pressable>
+                  </View>
+                </View>
+              ) : null}
+
+              <View className="mt-4 rounded-2xl border border-border bg-card p-4">
+                <Text className="text-[11px] font-semibold tracking-widest text-muted-foreground">
+                  ITEM TITLE
+                </Text>
+                <TextInput
+                  value={editForm.title}
+                  onChangeText={(value) =>
+                    setEditForm((current) => ({ ...current, title: value }))
+                  }
+                  placeholder="e.g. Navy blue backpack"
+                  placeholderTextColor="#8A938C"
+                  className="mt-2 h-12 rounded-xl border border-input bg-background px-4 text-sm text-foreground"
+                />
+
+                <Text className="mt-4 text-[11px] font-semibold tracking-widest text-muted-foreground">
+                  DESCRIPTION
+                </Text>
+                <TextInput
+                  value={editForm.description}
+                  onChangeText={(value) =>
+                    setEditForm((current) => ({
+                      ...current,
+                      description: value,
+                    }))
+                  }
+                  placeholder="Identifying marks, contents, and details"
+                  placeholderTextColor="#8A938C"
+                  multiline
+                  className="mt-2 h-24 rounded-xl border border-input bg-background px-4 py-3 text-sm text-foreground"
+                />
+
+                <Text className="mt-4 text-[11px] font-semibold tracking-widest text-muted-foreground">
+                  TYPE
+                </Text>
+                <View className="mt-2 flex-row gap-2">
+                  {[
+                    { key: "lost", label: "Lost" },
+                    { key: "found", label: "Found" },
+                  ].map((option) => {
+                    const active = editForm.type === option.key;
+                    return (
+                      <Pressable
+                        key={option.key}
+                        onPress={() =>
+                          setEditForm((current) => ({
+                            ...current,
+                            type: option.key,
+                          }))
+                        }
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: active }}
+                        className={`h-11 flex-1 items-center justify-center rounded-xl border ${
+                          active
+                            ? "border-primary bg-primary/10"
+                            : "border-border bg-background"
+                        }`}
+                      >
+                        <Text
+                          className={`text-[13px] font-semibold ${
+                            active ? "text-primary" : "text-muted-foreground"
+                          }`}
+                        >
+                          {option.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+
+                {categoryOptions.length > 0 ? (
+                  <>
+                    <Text className="mt-4 text-[11px] font-semibold tracking-widest text-muted-foreground">
+                      CATEGORY
+                    </Text>
+                    <View className="mt-2 flex-row flex-wrap gap-2">
+                      {categoryOptions.map((option) => {
+                        const active = editForm.category === option.label;
+                        return (
+                          <Pressable
+                            key={option.id}
+                            onPress={() =>
+                              setEditForm((current) => ({
+                                ...current,
+                                category: option.label,
+                              }))
+                            }
+                            accessibilityRole="button"
+                            accessibilityState={{ selected: active }}
+                            className={`rounded-full border px-3 py-1.5 ${
+                              active
+                                ? "border-primary bg-primary/10"
+                                : "border-border bg-background"
+                            }`}
+                          >
+                            <Text
+                              className={`text-[12px] font-semibold ${
+                                active ? "text-primary" : "text-muted-foreground"
+                              }`}
+                            >
+                              {option.label}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  </>
+                ) : null}
+
+                <View className="mt-4">
+                  <DateField
+                    label="When did it happen?"
+                    value={editForm.occurred}
+                    onChange={(value) =>
+                      setEditForm((current) => ({ ...current, occurred: value }))
+                    }
+                  />
+                </View>
+              </View>
+
+              {editError ? (
+                <View className="mt-3 flex-row items-center rounded-xl bg-destructive/10 px-3 py-2.5">
+                  <Ionicons name="alert-circle" size={16} color="#B42318" />
+                  <Text className="ml-2 flex-1 text-[12px] text-destructive">
+                    {editError}
+                  </Text>
+                </View>
+              ) : null}
+
+              <Pressable
+                onPress={saveEdit}
+                disabled={savingEdit}
+                accessibilityRole="button"
+                className={`mt-4 h-12 flex-row items-center justify-center rounded-2xl bg-primary ${
+                  savingEdit ? "opacity-60" : "active:opacity-90"
+                }`}
+              >
+                {savingEdit ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <>
+                    <Ionicons name="checkmark" size={17} color="#FFFFFF" />
+                    <Text className="ml-2 text-sm font-semibold text-primary-foreground">
+                      Save changes
+                    </Text>
+                  </>
+                )}
+              </Pressable>
+
+              <View className="mt-2 flex-row gap-2">
+                {editing &&
+                editing.status !== "returned" &&
+                editing.status !== "closed" ? (
+                  <Pressable
+                    onPress={() => {
+                      setConfirmDelete(false);
+                      setConfirmReturn(true);
+                    }}
+                    accessibilityRole="button"
+                    className="h-11 flex-1 flex-row items-center justify-center rounded-2xl border border-border bg-card"
+                  >
+                    <Ionicons
+                      name="checkmark-done-outline"
+                      size={16}
+                      color="#14614A"
+                    />
+                    <Text className="ml-1.5 text-[12px] font-semibold text-foreground">
+                      Mark returned
+                    </Text>
+                  </Pressable>
+                ) : null}
+
+                <Pressable
+                  onPress={() => {
+                    setConfirmReturn(false);
+                    setConfirmDelete(true);
+                  }}
+                  accessibilityRole="button"
+                  className="h-11 flex-1 flex-row items-center justify-center rounded-2xl border border-destructive/30 bg-card"
+                >
+                  <Ionicons name="trash-outline" size={16} color="#B42318" />
+                  <Text className="ml-1.5 text-[12px] font-semibold text-destructive">
+                    Delete
+                  </Text>
+                </Pressable>
+              </View>
             </ScrollView>
           </KeyboardAvoidingView>
         </SafeAreaView>

@@ -15,6 +15,9 @@ import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 
 import CampusMap from "../../components/CampusMap";
+import DateField, {
+  dateInputToIso,
+} from "../../components/DateField";
 import { BUILDINGS, CAMPUS } from "../../data/campusMap";
 import { supabase } from "../../lib/supabase";
 import { useAuth } from "../../context/AuthProvider";
@@ -37,6 +40,7 @@ export default function ReportScreen({ navigation }) {
   const [kind, setKind] = useState("lost");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const [occurred, setOccurred] = useState("");
   const [category, setCategory] = useState("Electronics");
   const [photo, setPhoto] = useState(null);
   const [pin, setPin] = useState(null);
@@ -160,6 +164,13 @@ export default function ReportScreen({ navigation }) {
       setError("Tap the campus map to drop a pin where it was lost or found.");
       return;
     }
+
+    const occurredIso = occurred.trim() ? dateInputToIso(occurred) : null;
+    if (occurred.trim() && !occurredIso) {
+      setError("Enter the date as YYYY-MM-DD, or tap Today.");
+      return;
+    }
+
     if (!session?.user?.id) {
       setError("Your session expired. Please sign in again.");
       return;
@@ -180,6 +191,8 @@ export default function ReportScreen({ navigation }) {
         lat: Number(pin.lat),
         lon: Number(pin.lng),
       };
+
+      if (occurredIso) payload.occurred_at = occurredIso;
 
       if (photoUrl) payload.photo_url = photoUrl;
 
@@ -217,6 +230,7 @@ export default function ReportScreen({ navigation }) {
         lon: Number(pin.lng),
         photo_url: inserted?.photo_url || photoUrl,
         created_at: inserted?.created_at || new Date().toISOString(),
+        occurred_at: inserted?.occurred_at || occurredIso,
       });
     } catch (err) {
       setError(err.message || "Could not post the report. Please try again.");
@@ -228,6 +242,7 @@ export default function ReportScreen({ navigation }) {
   function reset() {
     setTitle("");
     setDescription("");
+    setOccurred("");
     setCategory("Electronics");
     setPhoto(null);
     setPin(null);
@@ -489,6 +504,13 @@ export default function ReportScreen({ navigation }) {
                 multiline
               />
             </View>
+
+            <DateField
+              label="When did it happen?"
+              value={occurred}
+              onChange={setOccurred}
+              hint="Optional. Pick the day you lost or found it."
+            />
 
             {/* Photo */}
             <Text className="mb-1.5 text-[13px] font-medium text-gray-800">

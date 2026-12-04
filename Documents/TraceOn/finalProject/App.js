@@ -59,21 +59,31 @@ function Shell() {
   const { session, loading } = useAuth();
   const signedIn = Boolean(session);
 
-  const [stack, setStack] = useState(["Welcome"]);
+  const [stack, setStack] = useState([{ name: "Welcome", params: null }]);
 
   // Signing in opens the app; signing out drops back to Welcome.
   useEffect(() => {
-    setStack(signedIn ? ["Home"] : ["Welcome"]);
+    setStack([{ name: signedIn ? "Home" : "Welcome", params: null }]);
   }, [signedIn]);
 
-  const current = stack[stack.length - 1];
+  const currentEntry = stack[stack.length - 1];
+  const current = currentEntry.name;
   const Screen = SCREENS[current];
 
   const navigation = {
-    navigate: (name) => setStack((s) => [...s, name]),
+    navigate: (name, params = null) =>
+      setStack((s) => [...s, { name, params }]),
     goBack: () => setStack((s) => (s.length > 1 ? s.slice(0, -1) : s)),
     // Resetting drops the rest of the stack.
-    reset: (name) => setStack([name]),
+    reset: (name, params = null) => setStack([{ name, params }]),
+    // Used by screens that consume a one-off param (e.g. open this report).
+    setParams: (params) =>
+      setStack((s) => {
+        if (s.length === 0) return s;
+        const next = s.slice();
+        next[next.length - 1] = { ...next[next.length - 1], params };
+        return next;
+      }),
   };
 
   // Switching tabs replaces the current tab in place, so the back stack does
@@ -81,11 +91,11 @@ function Shell() {
   function openTab(tab) {
     setStack((s) => {
       for (let i = s.length - 1; i >= 0; i -= 1) {
-        if (TABS.includes(s[i])) {
-          return [...s.slice(0, i), tab];
+        if (TABS.includes(s[i].name)) {
+          return [...s.slice(0, i), { name: tab, params: null }];
         }
       }
-      return [...s, tab];
+      return [...s, { name: tab, params: null }];
     });
   }
 
@@ -94,7 +104,7 @@ function Shell() {
   return (
     <View className="flex-1">
       {Screen ? (
-        <Screen navigation={navigation} />
+        <Screen navigation={navigation} route={currentEntry} />
       ) : (
         <Placeholder name={current} navigation={navigation} />
       )}

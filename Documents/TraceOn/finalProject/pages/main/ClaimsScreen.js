@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Modal,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -41,6 +42,9 @@ export default function ClaimsScreen() {
   const [claims, setClaims] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(null);
+  const [withdrawBusy, setWithdrawBusy] = useState(false);
+  const [withdrawError, setWithdrawError] = useState("");
 
   const load = useCallback(async () => {
     const { data, error } = await supabase
@@ -88,6 +92,53 @@ export default function ClaimsScreen() {
     );
   }, [claims, tab]);
 
+  // Keep the report's status in step with the claim, so the map and community
+  // wall reflect what actually happened. The DB trigger does the same thing;
+  // this also covers projects where the migration has not been run yet.
+  async function syncReportStatus(reportId, nextStatus) {
+    if (!reportId) return;
+
+    if (nextStatus === "approved") {
+      await supabase
+        .from("reports")
+        .update({ status: "claimed" })
+        .eq("id", reportId)
+        .in("status", ["open", "matched"]);
+      return;
+    }
+
+    if (nextStatus === "completed") {
+      await supabase
+        .from("reports")
+        .update({ status: "returned" })
+        .eq("id", reportId)
+        .neq("status", "closed");
+      return;
+    }
+
+    if (nextStatus === "rejected") {
+      const { count } = await supabase
+        .from("claims")
+        .select("id", { count: "exact", head: true })
+        .eq("report_id", reportId)
+        .in("status", ["approved", "completed"]);
+
+      if (!count) {
+        const { count: pending } = await supabase
+          .from("claims")
+          .select("id", { count: "exact", head: true })
+          .eq("report_id", reportId)
+          .eq("status", "pending");
+
+        await supabase
+          .from("reports")
+          .update({ status: pending ? "matched" : "open" })
+          .eq("id", reportId)
+          .eq("status", "claimed");
+      }
+    }
+  }
+
   async function reviewClaim(claim, nextStatus) {
     const { error } = await supabase
       .from("claims")
@@ -99,6 +150,30 @@ export default function ClaimsScreen() {
       return;
     }
 
+    await syncReportStatus(claim.report_id, nextStatus);
+    load();
+  }
+
+  async function withdrawClaim() {
+    if (!withdrawing || withdrawBusy) return;
+
+    setWithdrawBusy(true);
+    setWithdrawError("");
+
+    const { error } = await supabase
+      .from("claims")
+      .delete()
+      .eq("id", withdrawing.id)
+      .eq("claimant_id", userId);
+
+    setWithdrawBusy(false);
+
+    if (error) {
+      setWithdrawError(error.message);
+      return;
+    }
+
+    setWithdrawing(null);
     load();
   }
 
@@ -178,6 +253,7 @@ export default function ClaimsScreen() {
               const meta = STATUS[claim.status] || STATUS.pending;
               const report = claim.reports || {};
               const isOwner = report.reporter_id === userId;
+              const isClaimant = claim.claimant_id === userId;
               const canReview = isOwner && claim.status === "pending";
 
               return (
@@ -266,18 +342,40 @@ export default function ClaimsScreen() {
                       </Text>
                     </View>
                   ) : (
-                    <View className="mt-3 flex-row items-center rounded-xl bg-[#FBFBF6] px-3 py-2.5">
-                      <Ionicons
-                        name="information-circle-outline"
-                        size={15}
-                        color="#8A938C"
-                      />
-                      <Text className="ml-2 flex-1 text-[12px] text-gray-600">
-                        {isOwner
-                          ? "Waiting for you to review this claim."
-                          : "Waiting for the finder to confirm."}
-                      </Text>
-                    </View>
+                    <>
+                      <View className="mt-3 flex-row items-center rounded-xl bg-[#FBFBF6] px-3 py-2.5">
+                        <Ionicons
+                          name="information-circle-outline"
+                          size={15}
+                          color="#8A938C"
+                        />
+                        <Text className="ml-2 flex-1 text-[12px] text-gray-600">
+                          {isOwner
+                            ? "Waiting for you to review this claim."
+                            : "Waiting for the finder to confirm."}
+                        </Text>
+                      </View>
+
+                      {isClaimant && claim.status === "pending" ? (
+                        <Pressable
+                          onPress={() => {
+                            setWithdrawError("");
+                            setWithdrawing(claim);
+                          }}
+                          accessibilityRole="button"
+                          className="mt-2 h-10 flex-row items-center justify-center rounded-xl border border-[#E4E6D8] bg-white active:opacity-90"
+                        >
+                          <Ionicons
+                            name="arrow-undo-outline"
+                            size={14}
+                            color="#B42318"
+                          />
+                          <Text className="ml-1.5 text-[12px] font-semibold text-[#B42318]">
+                            Withdraw claim
+                          </Text>
+                        </Pressable>
+                      ) : null}
+                    </>
                   )}
                 </View>
               );
@@ -285,6 +383,64 @@ export default function ClaimsScreen() {
           </View>
         )}
       </ScrollView>
+
+      <Modal
+        visible={Boolean(withdrawing)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setWithdrawing(null)}
+      >
+        <View className="flex-1 items-center justify-center bg-foreground/40 px-6">
+          <View className="w-full rounded-2xl bg-card p-5">
+            <Text className="text-lg font-bold text-foreground">
+              Withdraw this claim?
+            </Text>
+            <Text className="mt-1.5 text-[13px] leading-5 text-muted-foreground">
+              This removes your claim on "
+              {withdrawing?.reports?.title || "this item"}". You can send a new
+              claim later while the report is still open.
+            </Text>
+
+            {withdrawError ? (
+              <View className="mt-3 flex-row items-center rounded-xl bg-destructive/10 px-3 py-2.5">
+                <Ionicons name="alert-circle" size={16} color="#B42318" />
+                <Text className="ml-2 flex-1 text-[12px] text-destructive">
+                  {withdrawError}
+                </Text>
+              </View>
+            ) : null}
+
+            <View className="mt-4 flex-row gap-2">
+              <Pressable
+                onPress={() => setWithdrawing(null)}
+                disabled={withdrawBusy}
+                accessibilityRole="button"
+                className="h-11 flex-1 items-center justify-center rounded-xl border border-border bg-card"
+              >
+                <Text className="text-[13px] font-semibold text-foreground">
+                  Keep claim
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={withdrawClaim}
+                disabled={withdrawBusy}
+                accessibilityRole="button"
+                className={`h-11 flex-1 flex-row items-center justify-center rounded-xl bg-destructive ${
+                  withdrawBusy ? "opacity-60" : "active:opacity-90"
+                }`}
+              >
+                {withdrawBusy ? (
+                  <ActivityIndicator color="#FFFFFF" size="small" />
+                ) : (
+                  <Text className="text-[13px] font-semibold text-white">
+                    Withdraw
+                  </Text>
+                )}
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }

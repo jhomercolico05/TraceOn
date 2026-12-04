@@ -37,6 +37,7 @@ function normalizeReport(row) {
     lat: Number(row.lat),
     lon: Number(row.lon),
     created_at: row.created_at,
+    occurred_at: row.occurred_at ?? null,
     status: row.status,
     reporter_id: row.reporter_id,
     category: row.category || null,

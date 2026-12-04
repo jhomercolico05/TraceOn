@@ -30,6 +30,7 @@ function normalize(row) {
     lat: Number(row.lat),
     lon: Number(row.lon),
     created_at: row.created_at,
+    occurred_at: row.occurred_at ?? null,
     reporter_id: row.reporter_id,
     category: row.categories?.label ?? null,
     photo_url: row.photo_url ?? null,
@@ -49,15 +50,46 @@ function timeAgo(value) {
   return new Date(value).toLocaleDateString();
 }
 
-export default function HomeScreen({ navigation }) {
+const PAGE_SIZE = 12;
+
+// Fetch one page of the community wall. Range queries keep the list light as
+// the campus fills up.
+async function queryReports(from) {
+  const to = from + PAGE_SIZE - 1;
+  const withCategory = await supabase
+    .from("reports")
+    .select("*, categories(label)")
+    .neq("status", "closed")
+    .order("created_at", { ascending: false })
+    .range(from, to);
+
+  const rows = withCategory.error
+    ? (
+        await supabase
+          .from("reports")
+          .select("*")
+          .neq("status", "closed")
+          .order("created_at", { ascending: false })
+          .range(from, to)
+      ).data
+    : withCategory.data;
+
+  return (rows || []).map(normalize);
+}
+
+export default function HomeScreen({ navigation, route }) {
   const { profile, session } = useAuth();
   const fullName =
     profile?.full_name || session?.user?.user_metadata?.full_name || "";
   const firstName = fullName.trim().split(" ")[0] || "there";
   const initial = firstName.charAt(0).toUpperCase() || "T";
+  const avatarUrl =
+    profile?.avatar_url || session?.user?.user_metadata?.avatar_url || "";
 
   const [reports, setReports] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("All");
@@ -101,24 +133,25 @@ export default function HomeScreen({ navigation }) {
   }
 
   const load = useCallback(async () => {
-    const withCategory = await supabase
-      .from("reports")
-      .select("*, categories(label)")
-      .neq("status", "closed")
-      .order("created_at", { ascending: false })
-      .limit(60);
-
-    const rows = withCategory.error
-      ? (await supabase
-          .from("reports")
-          .select("*")
-          .neq("status", "closed")
-          .order("created_at", { ascending: false })
-          .limit(60)).data
-      : withCategory.data;
-
-    setReports((rows || []).map(normalize));
+    const rows = await queryReports(0);
+    setReports(rows);
+    setHasMore(rows.length === PAGE_SIZE);
   }, []);
+
+  const loadMore = useCallback(async () => {
+    if (loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    try {
+      const rows = await queryReports(reports.length);
+      setReports((current) => {
+        const seen = new Set(current.map((row) => row.id));
+        return [...current, ...rows.filter((row) => !seen.has(row.id))];
+      });
+      setHasMore(rows.length === PAGE_SIZE);
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [hasMore, loadingMore, reports.length]);
 
   useEffect(() => {
     let mounted = true;
@@ -144,6 +177,45 @@ export default function HomeScreen({ navigation }) {
     await load();
     setRefreshing(false);
   }, [load]);
+
+  // Tapping a notification (or a saved item) opens this screen with a report id.
+  // Show that report right away, even if it sits past the first page.
+  const focusReportId = route?.params?.reportId;
+  useEffect(() => {
+    if (!focusReportId) return;
+
+    const found = reports.find((item) => item.id === focusReportId);
+    if (found) {
+      setClaimed(false);
+      setSelected(found);
+      navigation?.setParams?.(null);
+      return;
+    }
+
+    let active = true;
+    (async () => {
+      const withCategory = await supabase
+        .from("reports")
+        .select("*, categories(label)")
+        .eq("id", focusReportId)
+        .single();
+
+      const row = withCategory.error
+        ? (await supabase.from("reports").select("*").eq("id", focusReportId).single())
+            .data
+        : withCategory.data;
+
+      if (active && row) {
+        setClaimed(false);
+        setSelected(normalize(row));
+      }
+      if (active) navigation?.setParams?.(null);
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [focusReportId, reports, navigation]);
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -191,9 +263,21 @@ export default function HomeScreen({ navigation }) {
               onPress={() => navigation?.navigate("Profile")}
               accessibilityRole="button"
               accessibilityLabel="View profile"
-              className="h-11 w-11 items-center justify-center rounded-full bg-primary"
+              className="h-11 w-11 overflow-hidden rounded-full bg-primary"
             >
-              <Text className="text-base font-bold text-primary-foreground">{initial}</Text>
+              {avatarUrl ? (
+                <Image
+                  source={{ uri: avatarUrl }}
+                  className="h-full w-full"
+                  resizeMode="cover"
+                />
+              ) : (
+                <View className="h-full w-full items-center justify-center">
+                  <Text className="text-base font-bold text-primary-foreground">
+                    {initial}
+                  </Text>
+                </View>
+              )}
             </Pressable>
           </View>
         </View>
@@ -225,7 +309,7 @@ export default function HomeScreen({ navigation }) {
             </Pressable>
           </View>
           <Text className="mb-4 text-xs text-muted-foreground">
-            {reports.length} report{reports.length === 1 ? "" : "s"} on campus · updated live
+            {reports.length} report{reports.length === 1 ? "" : "s"} loaded · updated live
           </Text>
 
           {/* Filter Chips */}
@@ -382,6 +466,26 @@ export default function HomeScreen({ navigation }) {
               })}
             </View>
           )}
+
+          {!loading && hasMore ? (
+            <Pressable
+              onPress={loadMore}
+              disabled={loadingMore}
+              accessibilityRole="button"
+              accessibilityLabel="Load more reports"
+              className={`mt-4 h-12 flex-row items-center justify-center rounded-2xl border border-border bg-card ${
+                loadingMore ? "opacity-60" : "active:opacity-90"
+              }`}
+            >
+              {loadingMore ? (
+                <ActivityIndicator color="#14614A" />
+              ) : (
+                <Text className="text-sm font-semibold text-primary">
+                  Load more reports
+                </Text>
+              )}
+            </Pressable>
+          ) : null}
         </View>
       </ScrollView>
 

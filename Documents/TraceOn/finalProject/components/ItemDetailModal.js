@@ -67,6 +67,17 @@ function timeAgo(value) {
   return new Date(value).toLocaleDateString()
 }
 
+function formatDate(value) {
+  if (!value) return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  return date.toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  })
+}
+
 /**
  * Blurred-backdrop detail sheet for a single map pin.
  * Shows the item photo when the report has one, otherwise a category tile.
@@ -271,6 +282,18 @@ export default function ItemDetailModal({
                       />
                       <Text className="text-[11px] font-semibold text-muted-foreground">
                         {timeAgo(item.created_at)}
+                      </Text>
+                    </View>
+                  ) : null}
+                  {item.occurred_at ? (
+                    <View className="flex-row items-center gap-1 rounded-full bg-muted px-2.5 py-1">
+                      <Ionicons
+                        name="calendar-outline"
+                        size={12}
+                        color="#4B554E"
+                      />
+                      <Text className="text-[11px] font-semibold text-muted-foreground">
+                        Happened {formatDate(item.occurred_at)}
                       </Text>
                     </View>
                   ) : null}
