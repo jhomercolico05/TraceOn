@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import {
   ActivityIndicator,
+  Modal,
   View,
   Text,
   TextInput,
@@ -15,8 +16,41 @@ import { Ionicons } from "@expo/vector-icons";
 
 import { useAuth } from "../../context/AuthProvider";
 
+const COURSES = [
+  "BS Information Technology",
+  "BS Computer Science",
+  "BS Computer Engineering",
+  "BS Civil Engineering",
+  "BS Electrical Engineering",
+  "BS Electronics Engineering",
+  "BS Agricultural and Biosystems Engineering",
+  "BS Agriculture",
+  "BS Agribusiness Management",
+  "BS Biology",
+  "BS Chemistry",
+  "BS Environmental Science",
+  "BS Mathematics",
+  "BS Statistics",
+  "BS Accountancy",
+  "BS Business Administration",
+  "BS Economics",
+  "BS Entrepreneurship",
+  "BS Hospitality Management",
+  "BS Tourism Management",
+  "BS Nursing",
+  "BS Psychology",
+  "BS Social Work",
+  "Bachelor of Elementary Education",
+  "Bachelor of Secondary Education",
+  "Bachelor of Arts in Communication",
+  "Bachelor of Arts in English Language",
+  "Bachelor of Arts in Political Science",
+  "Doctor of Veterinary Medicine",
+  "Other",
+];
+
 // Reusable input row (icon + text field). Move to components/common/ later.
-function FormField({ label, icon, ...inputProps }) {
+function FormField({ label, icon, right, ...inputProps }) {
   return (
     <View className="mb-3">
       <Text className="mb-1.5 text-[13px] font-medium text-foreground">
@@ -29,7 +63,35 @@ function FormField({ label, icon, ...inputProps }) {
           className="ml-3 flex-1 text-[15px] font-medium text-foreground"
           {...inputProps}
         />
+        {right}
       </View>
+    </View>
+  );
+}
+
+function SelectField({ label, icon, value, placeholder, onPress }) {
+  return (
+    <View className="mb-3">
+      <Text className="mb-1.5 text-[13px] font-medium text-foreground">
+        {label}
+      </Text>
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        className="h-14 flex-row items-center rounded-xl border border-border bg-muted px-4 active:opacity-80"
+      >
+        <Ionicons name={icon} size={18} color="#8A938C" />
+        <Text
+          className={`ml-3 flex-1 text-[15px] font-medium ${
+            value ? "text-foreground" : "text-muted-foreground"
+          }`}
+          numberOfLines={1}
+        >
+          {value || placeholder}
+        </Text>
+        <Ionicons name="chevron-down" size={18} color="#8A938C" />
+      </Pressable>
     </View>
   );
 }
@@ -40,6 +102,10 @@ export default function RegisterScreen({ navigation }) {
   const [email, setEmail] = useState("");
   const [program, setProgram] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [courseOpen, setCourseOpen] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -47,6 +113,11 @@ export default function RegisterScreen({ navigation }) {
 
   async function handleCreate() {
     if (submitting) return;
+
+    if (password !== confirmPassword) {
+      setError("Passwords do not match.");
+      return;
+    }
 
     if (!agreed) {
       setError("Please accept the privacy notice to continue.");
@@ -155,12 +226,12 @@ export default function RegisterScreen({ navigation }) {
               placeholder="name@cvsu.edu.ph"
             />
 
-            <FormField
-              label="Program / department"
+            <SelectField
+              label="Course"
               icon="school-outline"
               value={program}
-              onChangeText={setProgram}
-              placeholder="e.g. BS Information Technology"
+              placeholder="Select your course"
+              onPress={() => setCourseOpen(true)}
             />
 
             <FormField
@@ -168,8 +239,53 @@ export default function RegisterScreen({ navigation }) {
               icon="lock-closed-outline"
               value={password}
               onChangeText={setPassword}
-              secureTextEntry
+              secureTextEntry={!showPassword}
+              autoCapitalize="none"
               placeholder="Create a password"
+              right={
+                <Pressable
+                  onPress={() => setShowPassword((value) => !value)}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    showPassword ? "Hide password" : "Show password"
+                  }
+                >
+                  <Ionicons
+                    name={showPassword ? "eye-off-outline" : "eye-outline"}
+                    size={19}
+                    color="#8A938C"
+                  />
+                </Pressable>
+              }
+            />
+
+            <FormField
+              label="Re-enter password"
+              icon="lock-closed-outline"
+              value={confirmPassword}
+              onChangeText={setConfirmPassword}
+              secureTextEntry={!showConfirmPassword}
+              autoCapitalize="none"
+              placeholder="Enter your password again"
+              right={
+                <Pressable
+                  onPress={() => setShowConfirmPassword((value) => !value)}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    showConfirmPassword ? "Hide password" : "Show password"
+                  }
+                >
+                  <Ionicons
+                    name={
+                      showConfirmPassword ? "eye-off-outline" : "eye-outline"
+                    }
+                    size={19}
+                    color="#8A938C"
+                  />
+                </Pressable>
+              }
             />
 
             {/* Agreement checkbox */}
@@ -242,6 +358,82 @@ export default function RegisterScreen({ navigation }) {
           </Text>
         </ScrollView>
       </KeyboardAvoidingView>
+
+      <Modal
+        visible={courseOpen}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setCourseOpen(false)}
+      >
+        <View className="flex-1 justify-end bg-foreground/40">
+          <Pressable
+            onPress={() => setCourseOpen(false)}
+            accessibilityRole="button"
+            accessibilityLabel="Close course picker"
+            className="absolute inset-0"
+          />
+          <SafeAreaView
+            edges={["bottom"]}
+            className="h-[70%] rounded-t-3xl bg-card"
+          >
+            <View className="flex-row items-center border-b border-border px-4 py-3">
+              <Text className="flex-1 text-lg font-bold text-foreground">
+                Select your course
+              </Text>
+              <Pressable
+                onPress={() => setCourseOpen(false)}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Close"
+                className="h-9 w-9 items-center justify-center rounded-full bg-muted"
+              >
+                <Ionicons name="close" size={18} color="#0E4A38" />
+              </Pressable>
+            </View>
+
+            <ScrollView
+              className="flex-1 px-4"
+              contentContainerClassName="pb-6 pt-2"
+              showsVerticalScrollIndicator={false}
+            >
+              {COURSES.map((course) => {
+                const active = course === program;
+                return (
+                  <Pressable
+                    key={course}
+                    onPress={() => {
+                      setProgram(course);
+                      setCourseOpen(false);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    className={`mb-1 flex-row items-center rounded-xl px-3 py-3 ${
+                      active ? "bg-secondary" : "active:bg-muted"
+                    }`}
+                  >
+                    <Text
+                      className={`flex-1 text-[14px] ${
+                        active
+                          ? "font-semibold text-primary"
+                          : "text-foreground"
+                      }`}
+                    >
+                      {course}
+                    </Text>
+                    {active ? (
+                      <Ionicons
+                        name="checkmark-circle"
+                        size={18}
+                        color="#14614A"
+                      />
+                    ) : null}
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </SafeAreaView>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
