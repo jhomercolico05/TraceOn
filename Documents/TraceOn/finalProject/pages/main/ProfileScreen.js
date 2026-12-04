@@ -732,7 +732,7 @@ export default function ProfileScreen({ navigation }) {
       <ScrollView
         className="px-4"
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 28 }}
+        contentContainerClassName="pb-7"
       >
         <View className="mt-3">
           <Text className="text-xs font-semibold tracking-widest text-primary">
@@ -868,7 +868,7 @@ export default function ProfileScreen({ navigation }) {
               className="px-4"
               showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="handled"
-              contentContainerStyle={{ paddingBottom: 32 }}
+              contentContainerClassName="pb-8"
             >
               {panelLoading ? (
                 <View className="mt-16 items-center">

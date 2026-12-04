@@ -11,13 +11,28 @@ import {
 } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { BlurView } from 'expo-blur'
+import { cssInterop } from 'nativewind'
 
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthProvider'
 
+cssInterop(BlurView, { className: 'style' })
+
 const TYPE_STYLE = {
-  lost: { label: 'LOST', bg: '#FBEAE8', color: '#B42318', icon: 'alert-circle' },
-  found: { label: 'FOUND', bg: '#E7F0EA', color: '#14614A', icon: 'checkmark-circle' },
+  lost: {
+    label: 'LOST',
+    badge: 'bg-destructive/10',
+    text: 'text-destructive',
+    color: '#B42318',
+    icon: 'alert-circle',
+  },
+  found: {
+    label: 'FOUND',
+    badge: 'bg-primary/10',
+    text: 'text-primary',
+    color: '#14614A',
+    icon: 'checkmark-circle',
+  },
 }
 
 const CATEGORY_ICON = {
@@ -136,90 +151,42 @@ export default function ItemDetailModal({
       animationType="fade"
       onRequestClose={onClose}
     >
-      <View style={{ flex: 1 }}>
+      <View className="flex-1">
         <BlurView
           intensity={Platform.OS === 'web' ? 60 : 46}
           tint="dark"
-          style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
+          className="absolute inset-0"
         />
         {/* Dark wash on top of the blur so the card always reads clearly. */}
         <Pressable
           onPress={onClose}
-          style={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            backgroundColor: 'rgba(12, 20, 16, 0.42)',
-          }}
+          className="absolute inset-0 bg-foreground/40"
         />
 
         <View
-          style={{
-            flex: 1,
-            justifyContent: 'flex-end',
-            padding: 14,
-          }}
+          className="flex-1 justify-end p-3.5"
           pointerEvents="box-none"
         >
-          <View
-            style={{
-              borderRadius: 28,
-              overflow: 'hidden',
-              backgroundColor: '#FFFFFF',
-              maxHeight: '88%',
-            }}
-          >
+          <View className="max-h-[88%] overflow-hidden rounded-[28px] bg-card">
             {/* ---------------- photo / placeholder ---------------- */}
-            <View
-              style={{
-                height: 210,
-                backgroundColor: '#E7F0EA',
-                borderBottomLeftRadius: 0,
-                borderBottomRightRadius: 0,
-              }}
-            >
+            <View className="h-[210px] bg-secondary">
               {showPhoto ? (
                 <Image
                   source={{ uri: photo }}
-                  style={{ width: '100%', height: '100%' }}
+                  className="h-full w-full"
                   resizeMode="cover"
                   onError={() => setImageFailed(true)}
                 />
               ) : (
-                <View
-                  style={{
-                    flex: 1,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    backgroundColor: type.bg,
-                  }}
-                >
-                  <View
-                    style={{
-                      width: 76,
-                      height: 76,
-                      borderRadius: 24,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      backgroundColor: 'rgba(255,255,255,0.75)',
-                    }}
-                  >
+                <View className="flex-1 items-center justify-center bg-secondary">
+                  <View className="h-[76px] w-[76px] items-center justify-center rounded-3xl bg-card/75">
                     <Ionicons
                       name={categoryIcon(item.category)}
                       size={36}
                       color={type.color}
                     />
                   </View>
-                  <Text
-                    style={{
-                      marginTop: 10,
-                      fontSize: 11,
-                      fontWeight: '600',
-                      color: '#6B7280',
-                    }}
-                  >
+                  <Text className="mt-2.5 text-[11px] font-semibold text-muted-foreground">
                     No photo attached
                   </Text>
                 </View>
@@ -231,20 +198,9 @@ export default function ItemDetailModal({
                 accessibilityRole="button"
                 accessibilityLabel={saved ? 'Remove from saved' : 'Save item'}
                 accessibilityState={{ selected: saved }}
-                style={{
-                  position: 'absolute',
-                  top: 12,
-                  right: 58,
-                  width: 36,
-                  height: 36,
-                  borderRadius: 999,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  backgroundColor: saved
-                    ? '#14614A'
-                    : 'rgba(17, 24, 20, 0.55)',
-                  opacity: saving ? 0.7 : 1,
-                }}
+                className={`absolute right-[58px] top-3 h-9 w-9 items-center justify-center rounded-full ${
+                  saved ? 'bg-primary' : 'bg-foreground/55'
+                } ${saving ? 'opacity-70' : ''}`}
               >
                 <Ionicons
                   name={saved ? 'bookmark' : 'bookmark-outline'}
@@ -257,43 +213,17 @@ export default function ItemDetailModal({
                 onPress={onClose}
                 accessibilityRole="button"
                 accessibilityLabel="Close details"
-                style={{
-                  position: 'absolute',
-                  top: 12,
-                  right: 12,
-                  width: 36,
-                  height: 36,
-                  borderRadius: 999,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  backgroundColor: 'rgba(17, 24, 20, 0.55)',
-                }}
+                className="absolute right-3 top-3 h-9 w-9 items-center justify-center rounded-full bg-foreground/55"
               >
                 <Ionicons name="close" size={20} color="#FFFFFF" />
               </Pressable>
 
               <View
-                style={{
-                  position: 'absolute',
-                  top: 14,
-                  left: 14,
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  paddingHorizontal: 10,
-                  paddingVertical: 5,
-                  borderRadius: 999,
-                  backgroundColor: type.bg,
-                }}
+                className={`absolute left-3.5 top-3.5 flex-row items-center gap-1.5 rounded-full px-2.5 py-1 ${type.badge}`}
               >
                 <Ionicons name={type.icon} size={12} color={type.color} />
                 <Text
-                  style={{
-                    marginLeft: 5,
-                    fontSize: 10,
-                    fontWeight: '800',
-                    letterSpacing: 0.6,
-                    color: type.color,
-                  }}
+                  className={`text-[10px] font-extrabold tracking-wide ${type.text}`}
                 >
                   {type.label}
                 </Text>
@@ -301,202 +231,122 @@ export default function ItemDetailModal({
             </View>
 
             {/* ---------------- details ---------------- */}
-            <ScrollView
-              contentContainerStyle={{ padding: 18, paddingTop: 16 }}
-              showsVerticalScrollIndicator={false}
-            >
-              <Text
-                style={{
-                  fontSize: 21,
-                  fontWeight: '700',
-                  letterSpacing: -0.4,
-                  color: '#14201B',
-                }}
-              >
-                {item.title}
-              </Text>
+            <ScrollView showsVerticalScrollIndicator={false}>
+              <View className="p-[18px] pt-4">
+                <Text className="text-[21px] font-bold tracking-tight text-foreground">
+                  {item.title}
+                </Text>
 
-              <View
-                style={{
-                  marginTop: 8,
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  flexWrap: 'wrap',
-                  gap: 8,
-                }}
-              >
-                {item.category ? (
-                  <View style={styles.metaChip}>
-                    <Ionicons
-                      name={categoryIcon(item.category)}
-                      size={12}
-                      color="#4B554E"
-                    />
-                    <Text style={styles.metaChipText}>{item.category}</Text>
+                <View className="mt-2 flex-row flex-wrap items-center gap-2">
+                  {item.category ? (
+                    <View className="flex-row items-center gap-1 rounded-full bg-muted px-2.5 py-1">
+                      <Ionicons
+                        name={categoryIcon(item.category)}
+                        size={12}
+                        color="#4B554E"
+                      />
+                      <Text className="text-[11px] font-semibold text-muted-foreground">
+                        {item.category}
+                      </Text>
+                    </View>
+                  ) : null}
+                  {item.reporter_name ? (
+                    <View className="flex-row items-center gap-1 rounded-full bg-muted px-2.5 py-1">
+                      <Ionicons
+                        name="person-outline"
+                        size={12}
+                        color="#4B554E"
+                      />
+                      <Text className="text-[11px] font-semibold text-muted-foreground">
+                        {item.reporter_name}
+                      </Text>
+                    </View>
+                  ) : null}
+                  {item.created_at ? (
+                    <View className="flex-row items-center gap-1 rounded-full bg-muted px-2.5 py-1">
+                      <Ionicons
+                        name="time-outline"
+                        size={12}
+                        color="#4B554E"
+                      />
+                      <Text className="text-[11px] font-semibold text-muted-foreground">
+                        {timeAgo(item.created_at)}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+
+                <View className="my-3.5 h-px bg-border" />
+
+                <Text className="text-[10px] font-extrabold tracking-widest text-muted-foreground">
+                  DESCRIPTION
+                </Text>
+                <Text className="mt-1.5 text-sm leading-5 text-foreground/80">
+                  {item.description?.trim()
+                    ? item.description
+                    : 'No extra description was added for this report.'}
+                </Text>
+
+                <Text className="mt-4 text-[10px] font-extrabold tracking-widest text-muted-foreground">
+                  LOCATION
+                </Text>
+                <View className="mt-2 flex-row items-center gap-2.5">
+                  <View className="h-[34px] w-[34px] items-center justify-center rounded-full bg-secondary">
+                    <Ionicons name="location" size={16} color="#14614A" />
                   </View>
-                ) : null}
-                {item.reporter_name ? (
-                  <View style={styles.metaChip}>
-                    <Ionicons name="person-outline" size={12} color="#4B554E" />
-                    <Text style={styles.metaChipText}>{item.reporter_name}</Text>
-                  </View>
-                ) : null}
-                {item.created_at ? (
-                  <View style={styles.metaChip}>
-                    <Ionicons name="time-outline" size={12} color="#4B554E" />
-                    <Text style={styles.metaChipText}>
-                      {timeAgo(item.created_at)}
+                  <View className="flex-1">
+                    <Text className="text-[13px] font-semibold text-foreground">
+                      {item.place || 'Dropped pin on campus map'}
+                    </Text>
+                    <Text className="mt-px text-[11px] text-muted-foreground">
+                      {Number(item.lat).toFixed(5)},{' '}
+                      {Number(item.lon).toFixed(5)}
                     </Text>
                   </View>
-                ) : null}
-              </View>
-
-              <View style={styles.divider} />
-
-              <Text style={styles.sectionLabel}>DESCRIPTION</Text>
-              <Text style={styles.description}>
-                {item.description?.trim()
-                  ? item.description
-                  : 'No extra description was added for this report.'}
-              </Text>
-
-              <Text style={[styles.sectionLabel, { marginTop: 16 }]}>
-                LOCATION
-              </Text>
-              <View style={styles.locationRow}>
-                <View style={styles.locationIcon}>
-                  <Ionicons name="location" size={16} color="#14614A" />
                 </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.locationTitle}>
-                    {item.place || 'Dropped pin on campus map'}
+
+                <Pressable
+                  onPress={claimed ? onClose : onClaim}
+                  disabled={claiming}
+                  className={`mt-[18px] h-[50px] flex-row items-center justify-center gap-2 rounded-2xl ${
+                    claimed ? 'bg-foreground' : 'bg-primary'
+                  } ${claiming ? 'opacity-90' : 'active:opacity-90'}`}
+                >
+                  {claiming ? (
+                    <ActivityIndicator color="#FFFFFF" size="small" />
+                  ) : (
+                    <>
+                      <Ionicons
+                        name={
+                          claimed ? 'checkmark-circle' : 'hand-left-outline'
+                        }
+                        size={17}
+                        color="#FFFFFF"
+                      />
+                      <Text className="text-sm font-bold text-primary-foreground">
+                        {claimed
+                          ? 'Claim sent — waiting for review'
+                          : item.type === 'found'
+                            ? 'This might be mine'
+                            : 'I found this'}
+                      </Text>
+                    </>
+                  )}
+                </Pressable>
+
+                <Pressable
+                  onPress={onClose}
+                  className="mt-2 h-10 items-center justify-center"
+                >
+                  <Text className="text-[13px] font-semibold text-muted-foreground">
+                    Close
                   </Text>
-                  <Text style={styles.locationCoords}>
-                    {Number(item.lat).toFixed(5)}, {Number(item.lon).toFixed(5)}
-                  </Text>
-                </View>
+                </Pressable>
               </View>
-
-              <Pressable
-                onPress={claimed ? onClose : onClaim}
-                disabled={claiming}
-                style={({ pressed }) => [
-                  styles.primaryAction,
-                  (pressed || claiming) && { opacity: 0.88 },
-                  claimed && { backgroundColor: '#0E4A38' },
-                ]}
-              >
-                {claiming ? (
-                  <ActivityIndicator color="#FFFFFF" size="small" />
-                ) : (
-                  <>
-                    <Ionicons
-                      name={claimed ? 'checkmark-circle' : 'hand-left-outline'}
-                      size={17}
-                      color="#FFFFFF"
-                    />
-                    <Text style={styles.primaryActionText}>
-                      {claimed
-                        ? 'Claim sent — waiting for review'
-                        : item.type === 'found'
-                          ? 'This might be mine'
-                          : 'I found this'}
-                    </Text>
-                  </>
-                )}
-              </Pressable>
-
-              <Pressable onPress={onClose} style={styles.secondaryAction}>
-                <Text style={styles.secondaryActionText}>Close</Text>
-              </Pressable>
             </ScrollView>
           </View>
         </View>
       </View>
     </Modal>
   )
-}
-
-const styles = {
-  metaChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    borderRadius: 999,
-    backgroundColor: '#F4F2E9',
-  },
-  metaChipText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#4B554E',
-  },
-  divider: {
-    height: 1,
-    backgroundColor: '#EFEDE4',
-    marginVertical: 14,
-  },
-  sectionLabel: {
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 1.2,
-    color: '#8A938C',
-  },
-  description: {
-    marginTop: 6,
-    fontSize: 14,
-    lineHeight: 21,
-    color: '#3F4943',
-  },
-  locationRow: {
-    marginTop: 8,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  locationIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 999,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#E7F0EA',
-  },
-  locationTitle: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#14201B',
-  },
-  locationCoords: {
-    marginTop: 1,
-    fontSize: 11,
-    color: '#8A938C',
-  },
-  primaryAction: {
-    marginTop: 18,
-    height: 50,
-    borderRadius: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: '#14614A',
-  },
-  primaryActionText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#FFFFFF',
-  },
-  secondaryAction: {
-    marginTop: 8,
-    height: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  secondaryActionText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#6B7280',
-  },
 }

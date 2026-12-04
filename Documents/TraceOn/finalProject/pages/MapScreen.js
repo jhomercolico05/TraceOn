@@ -6,7 +6,6 @@ import {
   Pressable,
   RefreshControl,
   ScrollView,
-  StyleSheet,
   Text,
   View,
 } from 'react-native'
@@ -20,15 +19,10 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthProvider'
 
 const COLORS = {
-  bg: '#F7F3EA',
-  surface: '#FFFFFF',
-  border: '#E0DED2',
+  primary: '#14614A',
   text: '#14201B',
   muted: '#737A75',
-  primary: '#14614A',
-  primaryDark: '#0E4A38',
   lost: '#B42318',
-  pill: '#E7F0EA',
 }
 
 const FILTERS = ['All', 'Lost', 'Found']
@@ -205,9 +199,9 @@ export default function MapScreen({ navigation }) {
       : null
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
+    <SafeAreaView className="flex-1 bg-background" edges={['top']}>
       <ScrollView
-        contentContainerStyle={styles.content}
+        className="px-5 pt-3"
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -217,239 +211,316 @@ export default function MapScreen({ navigation }) {
           />
         }
       >
-        <View style={styles.headerRow}>
-          <Pressable
-            onPress={() => navigation?.goBack()}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="Go back"
-            style={styles.backButton}
+        <View className="pb-[110px]">
+          <View className="flex-row items-center gap-3">
+            <Pressable
+              onPress={() => navigation?.goBack()}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
+              className="h-10 w-10 items-center justify-center rounded-full border border-border bg-card"
+            >
+              <Ionicons name="chevron-back" size={20} color={COLORS.text} />
+            </Pressable>
+
+            <View className="flex-1">
+              <Text className="text-[10px] font-bold tracking-[1.4px] text-primary">
+                INTERACTIVE 2D MAP
+              </Text>
+              <Text className="mt-0.5 text-[25px] font-bold tracking-tight text-foreground">
+                CvSU Main Campus
+              </Text>
+            </View>
+
+            <Pressable
+              onPress={() => navigation?.navigate('Report')}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Report an item"
+              className="h-[46px] w-[46px] items-center justify-center rounded-full bg-primary shadow-lg"
+            >
+              <Ionicons name="add" size={26} color="#FFFFFF" />
+            </Pressable>
+          </View>
+
+          <View className="mt-[18px] flex-row items-center justify-between gap-2">
+            <View className="flex-shrink flex-row gap-2">
+              {FILTERS.map((option) => {
+                const active = option === filter
+                return (
+                  <Pressable
+                    key={option}
+                    onPress={() => {
+                      setFilter(option)
+                      setSelectedId(null)
+                    }}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    className={`h-9 items-center justify-center rounded-full border px-4 ${
+                      active
+                        ? 'border-foreground bg-foreground'
+                        : 'border-border bg-card'
+                    }`}
+                  >
+                    <Text
+                      className={`text-[13px] ${
+                        active
+                          ? 'font-semibold text-primary-foreground'
+                          : 'font-medium text-foreground'
+                      }`}
+                    >
+                      {option}
+                    </Text>
+                  </Pressable>
+                )
+              })}
+            </View>
+
+            <View className="h-[30px] items-center justify-center rounded-full bg-secondary px-3">
+              <Text className="text-[10px] font-bold tracking-wide text-primary">
+                {pins.length} PINS
+              </Text>
+            </View>
+          </View>
+
+          <View
+            className="relative mt-3.5 h-[600px] rounded-[26px] border border-border bg-muted"
+            onLayout={(e) =>
+              setMapSize({
+                width: e.nativeEvent.layout.width,
+                height: e.nativeEvent.layout.height,
+              })
+            }
           >
-            <Ionicons name="chevron-back" size={20} color={COLORS.text} />
-          </Pressable>
+            <CampusMap
+              campus={CAMPUS}
+              buildings={BUILDINGS}
+              items={pins}
+              filter={filter}
+              selectedId={selectedId}
+              onSelect={handleSelect}
+            />
 
-          <View style={styles.headerText}>
-            <Text style={styles.eyebrow}>INTERACTIVE 2D MAP</Text>
-            <Text style={styles.title}>CvSU Main Campus</Text>
-          </View>
+            <View
+              pointerEvents="none"
+              className="absolute left-3 right-[62px] top-3 h-9 flex-row items-center gap-1.5 rounded-full border border-border bg-card/95 px-3 shadow-md"
+            >
+              <Ionicons
+                name="location-outline"
+                size={14}
+                color={COLORS.primary}
+              />
+              <Text
+                className="flex-1 text-[12px] font-medium text-foreground"
+                numberOfLines={1}
+              >
+                Tap a pin to see the report.
+              </Text>
+            </View>
 
-          <Pressable
-            onPress={() => navigation?.navigate('Report')}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="Report an item"
-            style={styles.addButton}
-          >
-            <Ionicons name="add" size={26} color="#FFFFFF" />
-          </Pressable>
-        </View>
+            <View
+              pointerEvents="none"
+              className="absolute bottom-3 left-3 h-[38px] flex-row items-center gap-1.5 rounded-full border border-border bg-card/95 px-3.5 shadow-md"
+            >
+              <View className="ml-1 h-[9px] w-[9px] rounded-full bg-destructive" />
+              <Text className="text-[11px] font-medium text-muted-foreground">
+                Lost
+              </Text>
+              <View className="ml-1 h-[9px] w-[9px] rounded-full bg-primary" />
+              <Text className="text-[11px] font-medium text-muted-foreground">
+                Found
+              </Text>
+            </View>
 
-        <View style={styles.filterRow}>
-          <View style={styles.chips}>
-            {FILTERS.map((option) => {
-              const active = option === filter
-              return (
-                <Pressable
-                  key={option}
-                  onPress={() => {
-                    setFilter(option)
-                    setSelectedId(null)
-                  }}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: active }}
-                  style={[styles.chip, active && styles.chipActive]}
-                >
-                  <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                    {option}
-                  </Text>
-                </Pressable>
-              )
-            })}
-          </View>
-
-          <View style={styles.countPill}>
-            <Text style={styles.countText}>{pins.length} PINS</Text>
-          </View>
-        </View>
-
-        <View
-          style={styles.mapCard}
-          onLayout={(e) =>
-            setMapSize({
-              width: e.nativeEvent.layout.width,
-              height: e.nativeEvent.layout.height,
-            })
-          }
-        >
-          <CampusMap
-            campus={CAMPUS}
-            buildings={BUILDINGS}
-            items={pins}
-            filter={filter}
-            selectedId={selectedId}
-            onSelect={handleSelect}
-          />
-
-          <View pointerEvents="none" style={styles.hintPill}>
-            <Ionicons name="location-outline" size={14} color={COLORS.primary} />
-            <Text style={styles.hintText} numberOfLines={1}>
-              Tap a pin to see the report.
-            </Text>
-          </View>
-
-          <View pointerEvents="none" style={styles.legend}>
-            <View style={[styles.legendDot, { backgroundColor: COLORS.lost }]} />
-            <Text style={styles.legendText}>Lost</Text>
-            <View style={[styles.legendDot, { backgroundColor: COLORS.primary }]} />
-            <Text style={styles.legendText}>Found</Text>
-          </View>
-
-          <View pointerEvents="box-none" style={styles.previewOverlay}>
-            {selected && !showFullDetail && pinCoords && previewPos ? (
-              <View
-                style={[
-                  styles.previewCard,
-                  {
+            <View
+              pointerEvents="box-none"
+              className="absolute inset-0 z-[900]"
+            >
+              {selected && !showFullDetail && pinCoords && previewPos ? (
+                <View
+                  className="w-full max-w-[320px] overflow-hidden rounded-[18px] border border-border bg-card shadow-xl"
+                  style={{
                     position: 'absolute',
                     top: previewPos.top,
                     left: previewPos.left,
-                  },
-                ]}
-                onLayout={(e) =>
-                  setCardSize({
-                    width: e.nativeEvent.layout.width,
-                    height: e.nativeEvent.layout.height,
-                  })
-                }
-              >
-                <View style={styles.previewImageWrapper}>
-                  {selected.photo_url ? (
-                    <Image
-                      source={{ uri: selected.photo_url }}
-                      style={styles.previewImage}
-                      resizeMode="cover"
-                    />
-                  ) : (
-                    <View style={styles.previewPlaceholder}>
-                      <Ionicons name="cube-outline" size={32} color={COLORS.primary} />
-                    </View>
-                  )}
-
-                  <View
-                    style={[
-                      styles.previewStatusBadge,
-                      {
-                        backgroundColor:
-                          selected.type === 'found' ? COLORS.primary : COLORS.lost,
-                      },
-                    ]}
-                  >
-                    <Text style={styles.previewStatusText}>
-                      {selected.type.toUpperCase()}
-                    </Text>
-                  </View>
-
-                  <Pressable
-                    onPress={() => setSelectedId(null)}
-                    style={styles.previewCloseBtn}
-                    hitSlop={8}
-                  >
-                    <Ionicons name="close" size={16} color="#FFFFFF" />
-                  </Pressable>
-                </View>
-
-                <Pressable
-                  onPress={() => setShowFullDetail(true)}
-                  style={styles.previewBody}
+                  }}
+                  onLayout={(e) =>
+                    setCardSize({
+                      width: e.nativeEvent.layout.width,
+                      height: e.nativeEvent.layout.height,
+                    })
+                  }
                 >
-                  <Text style={styles.previewTitle} numberOfLines={1}>
-                    {selected.title}
-                  </Text>
+                  <View className="relative h-[120px] w-full items-center justify-center bg-background">
+                    {selected.photo_url ? (
+                      <Image
+                        source={{ uri: selected.photo_url }}
+                        className="h-full w-full"
+                        resizeMode="cover"
+                      />
+                    ) : (
+                      <View className="h-full w-full items-center justify-center bg-secondary">
+                        <Ionicons
+                          name="cube-outline"
+                          size={32}
+                          color={COLORS.primary}
+                        />
+                      </View>
+                    )}
 
-                  <View style={styles.previewTagsRow}>
-                    {selected.place ? (
-                      <View style={styles.previewTagPill}>
-                        <Ionicons name="location-outline" size={11} color={COLORS.primary} />
-                        <Text style={styles.previewTagText} numberOfLines={1}>
-                          {selected.place}
-                        </Text>
-                      </View>
-                    ) : null}
-                    {selected.category ? (
-                      <View style={styles.previewTagPill}>
-                        <Text style={styles.previewTagText} numberOfLines={1}>
-                          {selected.category}
-                        </Text>
-                      </View>
-                    ) : null}
+                    <View
+                      className={`absolute left-2.5 top-2.5 rounded-full px-2 py-[3px] ${
+                        selected.type === 'found'
+                          ? 'bg-primary'
+                          : 'bg-destructive'
+                      }`}
+                    >
+                      <Text className="text-[10px] font-bold tracking-wide text-primary-foreground">
+                        {selected.type.toUpperCase()}
+                      </Text>
+                    </View>
+
+                    <Pressable
+                      onPress={() => setSelectedId(null)}
+                      className="absolute right-2.5 top-2.5 h-[26px] w-[26px] items-center justify-center rounded-full bg-foreground/50"
+                      hitSlop={8}
+                    >
+                      <Ionicons name="close" size={16} color="#FFFFFF" />
+                    </Pressable>
                   </View>
-
-                  {selected.description ? (
-                    <Text style={styles.previewDesc} numberOfLines={2}>
-                      {selected.description}
-                    </Text>
-                  ) : null}
 
                   <Pressable
                     onPress={() => setShowFullDetail(true)}
-                    style={styles.previewDetailBtn}
+                    className="p-3"
                   >
-                    <Ionicons name="eye-outline" size={15} color="#FFFFFF" />
-                    <Text style={styles.previewDetailBtnText}>
-                      See complete details
+                    <Text
+                      className="text-base font-bold text-foreground"
+                      numberOfLines={1}
+                    >
+                      {selected.title}
                     </Text>
-                  </Pressable>
-                </Pressable>
-              </View>
-            ) : null}
 
-            {selected && !showFullDetail && previewPos && cardSize.height ? (
+                    <View className="mb-1.5 mt-1 flex-row flex-wrap gap-1.5">
+                      {selected.place ? (
+                        <View className="flex-row items-center gap-1 rounded-full bg-secondary px-2 py-[3px]">
+                          <Ionicons
+                            name="location-outline"
+                            size={11}
+                            color={COLORS.primary}
+                          />
+                          <Text
+                            className="text-[11px] font-semibold text-primary"
+                            numberOfLines={1}
+                          >
+                            {selected.place}
+                          </Text>
+                        </View>
+                      ) : null}
+                      {selected.category ? (
+                        <View className="flex-row items-center gap-1 rounded-full bg-secondary px-2 py-[3px]">
+                          <Text
+                            className="text-[11px] font-semibold text-primary"
+                            numberOfLines={1}
+                          >
+                            {selected.category}
+                          </Text>
+                        </View>
+                      ) : null}
+                    </View>
+
+                    {selected.description ? (
+                      <Text
+                        className="mb-2.5 text-[12px] leading-4 text-muted-foreground"
+                        numberOfLines={2}
+                      >
+                        {selected.description}
+                      </Text>
+                    ) : null}
+
+                    <Pressable
+                      onPress={() => setShowFullDetail(true)}
+                      className="h-9 flex-row items-center justify-center gap-1.5 rounded-[10px] bg-primary"
+                    >
+                      <Ionicons
+                        name="eye-outline"
+                        size={15}
+                        color="#FFFFFF"
+                      />
+                      <Text className="text-[12px] font-bold text-primary-foreground">
+                        See complete details
+                      </Text>
+                    </Pressable>
+                  </Pressable>
+                </View>
+              ) : null}
+
+              {selected && !showFullDetail && previewPos && cardSize.height ? (
+                <View
+                  pointerEvents="none"
+                  className={`absolute h-0 w-0 border-l-[12px] border-r-[12px] border-l-transparent border-r-transparent ${
+                    previewPos.tail === 'top'
+                      ? 'border-b-[12px] border-b-card'
+                      : 'border-t-[12px] border-t-card'
+                  }`}
+                  style={{
+                    top:
+                      previewPos.tail === 'top'
+                        ? previewPos.top - 11
+                        : previewPos.top + cardSize.height - 1,
+                    left: previewPos.left + previewPos.tailLeft,
+                  }}
+                />
+              ) : null}
+            </View>
+
+            {loading ? (
               <View
                 pointerEvents="none"
-                style={[
-                  styles.previewTail,
-                  previewPos.tail === 'top'
-                    ? {
-                        top: previewPos.top - 11,
-                        borderTopWidth: 0,
-                        borderBottomWidth: 12,
-                        borderBottomColor: '#FFFFFF',
-                      }
-                    : { top: previewPos.top + cardSize.height - 1 },
-                  { left: previewPos.left + previewPos.tailLeft },
-                ]}
-              />
+                className="absolute bottom-[58px] left-3 right-3 flex-row items-center gap-2 rounded-[14px] border border-border bg-card/95 px-3.5 py-2.5"
+              >
+                <ActivityIndicator color={COLORS.primary} />
+                <Text className="flex-1 text-[12px] font-medium text-muted-foreground">
+                  Loading reports…
+                </Text>
+              </View>
+            ) : pins.length === 0 ? (
+              <View
+                pointerEvents="none"
+                className="absolute bottom-[58px] left-3 right-3 flex-row items-center gap-2 rounded-[14px] border border-border bg-card/95 px-3.5 py-2.5"
+              >
+                <Ionicons
+                  name="pin-outline"
+                  size={22}
+                  color={COLORS.muted}
+                />
+                <Text className="flex-1 text-[12px] font-medium text-muted-foreground">
+                  No {filter === 'All' ? '' : filter.toLowerCase()} reports on
+                  the map yet.
+                </Text>
+              </View>
             ) : null}
           </View>
 
-          {loading ? (
-            <View pointerEvents="none" style={styles.mapOverlay}>
-              <ActivityIndicator color={COLORS.primary} />
-              <Text style={styles.mapOverlayText}>Loading reports…</Text>
-            </View>
-          ) : pins.length === 0 ? (
-            <View pointerEvents="none" style={styles.mapOverlay}>
-              <Ionicons name="pin-outline" size={22} color={COLORS.muted} />
-              <Text style={styles.mapOverlayText}>
-                No {filter === 'All' ? '' : filter.toLowerCase()} reports on the map yet.
+          <View className="mt-3.5 flex-row items-center justify-between gap-2.5">
+            <Text className="flex-1 text-[11px] text-muted-foreground">
+              {error
+                ? error
+                : 'Pins show reported locations, not live GPS. Pull down to refresh.'}
+            </Text>
+            <Pressable
+              onPress={() => navigation?.navigate('Report')}
+              className="h-[34px] flex-row items-center gap-1.5 rounded-full bg-secondary px-3"
+            >
+              <Ionicons
+                name="add-circle-outline"
+                size={16}
+                color={COLORS.primary}
+              />
+              <Text className="text-[12px] font-bold text-primary">
+                Add a report
               </Text>
-            </View>
-          ) : null}
-        </View>
-
-        <View style={styles.footer}>
-          <Text style={styles.note}>
-            {error
-              ? error
-              : 'Pins show reported locations, not live GPS. Pull down to refresh.'}
-          </Text>
-          <Pressable
-            onPress={() => navigation?.navigate('Report')}
-            style={styles.footerButton}
-          >
-            <Ionicons name="add-circle-outline" size={16} color={COLORS.primary} />
-            <Text style={styles.footerButtonText}>Add a report</Text>
-          </Pressable>
+            </Pressable>
+          </View>
         </View>
       </ScrollView>
 
@@ -468,344 +539,3 @@ export default function MapScreen({ navigation }) {
     </SafeAreaView>
   )
 }
-
-const styles = StyleSheet.create({
-  safe: {
-    flex: 1,
-    backgroundColor: COLORS.bg,
-  },
-  content: {
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 110,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  backButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerText: {
-    flex: 1,
-  },
-  eyebrow: {
-    color: COLORS.primary,
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 1.4,
-  },
-  title: {
-    marginTop: 3,
-    color: COLORS.text,
-    fontSize: 25,
-    fontWeight: '700',
-    letterSpacing: -0.6,
-  },
-  addButton: {
-    width: 46,
-    height: 46,
-    borderRadius: 999,
-    backgroundColor: COLORS.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#14201B',
-    shadowOpacity: 0.18,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 4,
-  },
-  filterRow: {
-    marginTop: 18,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  chips: {
-    flexDirection: 'row',
-    gap: 8,
-    flexShrink: 1,
-  },
-  chip: {
-    height: 36,
-    paddingHorizontal: 16,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  chipActive: {
-    backgroundColor: COLORS.primaryDark,
-    borderColor: COLORS.primaryDark,
-  },
-  chipText: {
-    color: COLORS.text,
-    fontSize: 13,
-    fontWeight: '500',
-  },
-  chipTextActive: {
-    color: '#FFFFFF',
-    fontWeight: '600',
-  },
-  countPill: {
-    height: 30,
-    paddingHorizontal: 12,
-    borderRadius: 999,
-    backgroundColor: COLORS.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  countText: {
-    color: COLORS.primary,
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 0.8,
-  },
-  mapCard: {
-    height: 600,
-    marginTop: 14,
-    position: 'relative',
-    borderRadius: 26,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: '#EFEDE2',
-  },
-  hintPill: {
-    position: 'absolute',
-    top: 12,
-    left: 12,
-    right: 62,
-    height: 36,
-    borderRadius: 999,
-    backgroundColor: 'rgba(255, 255, 255, 0.94)',
-    borderWidth: 1,
-    borderColor: '#E6E4D9',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    shadowColor: '#14201B',
-    shadowOpacity: 0.12,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-  },
-  hintText: {
-    flex: 1,
-    color: COLORS.text,
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  legend: {
-    position: 'absolute',
-    left: 12,
-    bottom: 12,
-    height: 38,
-    borderRadius: 999,
-    backgroundColor: 'rgba(255, 255, 255, 0.96)',
-    borderWidth: 1,
-    borderColor: '#E6E4D9',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 14,
-    shadowColor: '#14201B',
-    shadowOpacity: 0.12,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-  },
-  legendDot: {
-    width: 9,
-    height: 9,
-    borderRadius: 999,
-    marginLeft: 4,
-  },
-  legendText: {
-    color: COLORS.muted,
-    fontSize: 11,
-    fontWeight: '500',
-  },
-  mapOverlay: {
-    position: 'absolute',
-    left: 12,
-    right: 12,
-    bottom: 58,
-    borderRadius: 14,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    backgroundColor: 'rgba(255, 255, 255, 0.96)',
-    borderWidth: 1,
-    borderColor: '#E6E4D9',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  mapOverlayText: {
-    flex: 1,
-    color: COLORS.muted,
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  footer: {
-    marginTop: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-  },
-  note: {
-    flex: 1,
-    color: COLORS.muted,
-    fontSize: 11,
-  },
-  footerButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 12,
-    height: 34,
-    borderRadius: 999,
-    backgroundColor: COLORS.pill,
-  },
-  footerButtonText: {
-    color: COLORS.primary,
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  previewOverlay: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    zIndex: 900,
-  },
-  previewCard: {
-    width: '100%',
-    maxWidth: 320,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: '#E6E4D9',
-    shadowColor: '#14201B',
-    shadowOpacity: 0.22,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 8,
-  },
-  previewImageWrapper: {
-    height: 120,
-    width: '100%',
-    backgroundColor: '#F7F3EA',
-    position: 'relative',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  previewImage: {
-    width: '100%',
-    height: '100%',
-  },
-  previewPlaceholder: {
-    width: '100%',
-    height: '100%',
-    backgroundColor: '#E7F0EA',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  previewStatusBadge: {
-    position: 'absolute',
-    top: 10,
-    left: 10,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 999,
-  },
-  previewStatusText: {
-    color: '#FFFFFF',
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 0.5,
-  },
-  previewCloseBtn: {
-    position: 'absolute',
-    top: 10,
-    right: 10,
-    width: 26,
-    height: 26,
-    borderRadius: 999,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  previewBody: {
-    padding: 12,
-  },
-  previewTitle: {
-    color: COLORS.text,
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  previewTagsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginTop: 4,
-    marginBottom: 6,
-  },
-  previewTagPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    backgroundColor: COLORS.pill,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 999,
-  },
-  previewTagText: {
-    color: COLORS.primary,
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  previewDesc: {
-    color: COLORS.muted,
-    fontSize: 12,
-    lineHeight: 16,
-    marginBottom: 10,
-  },
-  previewDetailBtn: {
-    height: 36,
-    backgroundColor: COLORS.primary,
-    borderRadius: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-  },
-  previewDetailBtnText: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  previewTail: {
-    position: 'absolute',
-    width: 0,
-    height: 0,
-    borderLeftWidth: 12,
-    borderRightWidth: 12,
-    borderTopWidth: 12,
-    borderLeftColor: 'transparent',
-    borderRightColor: 'transparent',
-    borderTopColor: '#FFFFFF',
-  },
-})
