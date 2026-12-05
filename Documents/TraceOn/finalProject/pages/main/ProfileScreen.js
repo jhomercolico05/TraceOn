@@ -1037,25 +1037,27 @@ export default function ProfileScreen({ navigation }) {
               disabled={avatarUploading}
               accessibilityRole="button"
               accessibilityLabel="Change profile photo"
-              className="h-14 w-14 items-center justify-center overflow-hidden rounded-full bg-primary-foreground/15"
+              className="h-14 w-14"
             >
-              {avatarUrl ? (
-                <Image
-                  source={{ uri: avatarUrl }}
-                  className="h-full w-full"
-                  resizeMode="cover"
-                />
-              ) : (
-                <Text className="text-[22px] font-bold text-primary-foreground">
-                  {initial}
-                </Text>
-              )}
+              <View className="h-14 w-14 items-center justify-center overflow-hidden rounded-full bg-primary-foreground/15">
+                {avatarUrl ? (
+                  <Image
+                    source={{ uri: avatarUrl }}
+                    className="h-full w-full"
+                    resizeMode="cover"
+                  />
+                ) : (
+                  <Text className="text-[22px] font-bold text-primary-foreground">
+                    {initial}
+                  </Text>
+                )}
+              </View>
 
-              <View className="absolute bottom-0 right-0 h-5 w-5 items-center justify-center rounded-full border border-primary bg-primary-foreground">
+              <View className="absolute -bottom-0.5 -right-0.5 h-6 w-6 items-center justify-center rounded-full border-2 border-primary bg-primary-foreground">
                 {avatarUploading ? (
                   <ActivityIndicator size="small" color="#14614A" />
                 ) : (
-                  <Ionicons name="camera" size={11} color="#14614A" />
+                  <Ionicons name="camera" size={12} color="#14614A" />
                 )}
               </View>
             </Pressable>
