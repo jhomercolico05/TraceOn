@@ -40,6 +40,7 @@ function normalizeReport(row) {
     occurred_at: row.occurred_at ?? null,
     status: row.status,
     reporter_id: row.reporter_id,
+    reporter_name: row.reporter_name || null,
     category: row.category || null,
     photo_url: row.photo_url || null,
   }
@@ -400,6 +401,22 @@ export default function MapScreen({ navigation }) {
                     >
                       {selected.title}
                     </Text>
+
+                    {selected.reporter_name ? (
+                      <View className="mt-1 flex-row items-center gap-1">
+                        <Ionicons
+                          name="person-circle-outline"
+                          size={13}
+                          color={COLORS.muted}
+                        />
+                        <Text
+                          className="flex-1 text-[11px] font-medium text-muted-foreground"
+                          numberOfLines={1}
+                        >
+                          Posted by {selected.reporter_name}
+                        </Text>
+                      </View>
+                    ) : null}
 
                     <View className="mb-1.5 mt-1 flex-row flex-wrap gap-1.5">
                       {selected.place ? (

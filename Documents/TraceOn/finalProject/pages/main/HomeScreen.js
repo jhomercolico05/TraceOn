@@ -32,6 +32,7 @@ function normalize(row) {
     created_at: row.created_at,
     occurred_at: row.occurred_at ?? null,
     reporter_id: row.reporter_id,
+    reporter_name: row.reporter_name || null,
     category: row.categories?.label ?? null,
     photo_url: row.photo_url ?? null,
   };

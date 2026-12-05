@@ -1,6 +1,8 @@
-import React from "react";
-import { Pressable, Text, TextInput, View } from "react-native";
+import React, { useState } from "react";
+import { Pressable, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+
+import CalendarModal, { formatDateInput } from "./CalendarModal";
 
 // Small helpers shared by the report form and the edit sheet. Dates are kept
 // as YYYY-MM-DD in the input and stored as an ISO timestamp at midday so the
@@ -42,6 +44,9 @@ export function isoToDateInput(value) {
 }
 
 export default function DateField({ label, value, onChange, hint }) {
+  const [open, setOpen] = useState(false);
+  const display = formatDateInput(value);
+
   return (
     <View className="mb-3">
       <View className="mb-1.5 flex-row items-center justify-between">
@@ -57,15 +62,25 @@ export default function DateField({ label, value, onChange, hint }) {
       </View>
 
       <View className="h-14 flex-row items-center rounded-xl border border-border bg-muted px-4">
-        <Ionicons name="calendar-outline" size={18} color="#8A938C" />
-        <TextInput
-          value={value}
-          onChangeText={onChange}
-          placeholder="YYYY-MM-DD"
-          placeholderTextColor="#8A938C"
-          maxLength={10}
-          className="ml-3 flex-1 text-[15px] font-medium text-foreground"
-        />
+        <Pressable
+          onPress={() => setOpen(true)}
+          accessibilityRole="button"
+          accessibilityLabel={
+            value ? `Change date, currently ${display}` : "Select a date"
+          }
+          className="h-full flex-1 flex-row items-center active:opacity-80"
+        >
+          <Ionicons name="calendar-outline" size={18} color="#8A938C" />
+          <Text
+            className={`ml-3 flex-1 text-[15px] font-medium ${
+              value ? "text-foreground" : "text-[#8A938C]"
+            }`}
+            numberOfLines={1}
+          >
+            {display || "Select a date"}
+          </Text>
+        </Pressable>
+
         {value ? (
           <Pressable
             onPress={() => onChange("")}
@@ -75,12 +90,24 @@ export default function DateField({ label, value, onChange, hint }) {
           >
             <Ionicons name="close-circle" size={18} color="#8A938C" />
           </Pressable>
-        ) : null}
+        ) : (
+          <Ionicons name="chevron-down" size={18} color="#8A938C" />
+        )}
       </View>
 
       {hint ? (
         <Text className="mt-1 text-[11px] text-muted-foreground">{hint}</Text>
       ) : null}
+
+      <CalendarModal
+        visible={open}
+        value={value}
+        onClose={() => setOpen(false)}
+        onSelect={(next) => {
+          onChange(next);
+          setOpen(false);
+        }}
+      />
     </View>
   );
 }

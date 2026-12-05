@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Image,
+  Modal,
   View,
   Text,
   ScrollView,
@@ -44,6 +45,7 @@ export default function ReportScreen({ navigation }) {
   const [category, setCategory] = useState("Electronics");
   const [photo, setPhoto] = useState(null);
   const [pin, setPin] = useState(null);
+  const [mapExpanded, setMapExpanded] = useState(false);
   const [error, setError] = useState("");
   const [postedReport, setPostedReport] = useState(null);
   const [successPin, setSuccessPin] = useState(null);
@@ -583,10 +585,21 @@ export default function ReportScreen({ navigation }) {
               <Text className="text-[13px] font-medium text-gray-800">
                 Location
               </Text>
-              <Text className="text-[11px] text-gray-400">
-                Tap the map to drop a pin
-              </Text>
+              <Pressable
+                onPress={() => setMapExpanded(true)}
+                accessibilityRole="button"
+                accessibilityLabel="Open larger map to drop a pin"
+                className="flex-row items-center gap-1 rounded-full border border-[#E4E6D8] bg-white px-2.5 py-1 active:opacity-80"
+              >
+                <Ionicons name="expand-outline" size={13} color="#14614A" />
+                <Text className="text-[11px] font-semibold text-[#14614A]">
+                  Expand map
+                </Text>
+              </Pressable>
             </View>
+            <Text className="mb-2 text-[11px] text-gray-400">
+              Tap the map to drop a pin
+            </Text>
             <View className="overflow-hidden rounded-xl border border-[#E4E6D8]" style={{ height: 220 }}>
               <CampusMap
                 campus={CAMPUS}
@@ -668,6 +681,107 @@ export default function ReportScreen({ navigation }) {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+
+      <Modal
+        visible={mapExpanded}
+        animationType="slide"
+        onRequestClose={() => setMapExpanded(false)}
+      >
+        <SafeAreaView className="flex-1 bg-[#F7F3EA]">
+          <View className="flex-row items-start justify-between px-4 pb-3 pt-2">
+            <View className="flex-1 pr-3">
+              <Text className="text-[10px] font-bold tracking-[1.4px] text-primary">
+                DROP A PIN
+              </Text>
+              <Text className="mt-0.5 text-[24px] font-bold tracking-tight text-foreground">
+                Pin the exact spot
+              </Text>
+              <Text className="mt-1 text-[12px] leading-4 text-muted-foreground">
+                Tap anywhere on the map to move the pin.
+              </Text>
+            </View>
+            <Pressable
+              onPress={() => setMapExpanded(false)}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Close larger map"
+              className="h-10 w-10 items-center justify-center rounded-full border border-border bg-card"
+            >
+              <Ionicons name="close" size={20} color="#0E4A38" />
+            </Pressable>
+          </View>
+
+          <View className="mx-4 flex-1 overflow-hidden rounded-2xl border border-[#E4E6D8]">
+            <CampusMap
+              campus={CAMPUS}
+              buildings={BUILDINGS}
+              items={[]}
+              pickMode
+              pin={pin}
+              onPick={({ lat, lng }) =>
+                setPin({ lat: Number(lat), lng: Number(lng) })
+              }
+            />
+          </View>
+
+          <View className="px-4 pb-3 pt-3">
+            {pin != null &&
+            typeof pin.lat === "number" &&
+            typeof pin.lng === "number" ? (
+              <View
+                className="flex-row items-center gap-2 rounded-xl border p-3"
+                style={{ backgroundColor: "#E7F0EA", borderColor: accent }}
+              >
+                <Ionicons name="location-outline" size={18} color={accent} />
+                <Text
+                  className="flex-1 text-[12px] font-medium"
+                  style={{ color: accent }}
+                >
+                  Pinned at {Number(pin.lat).toFixed(5)},{" "}
+                  {Number(pin.lng).toFixed(5)}
+                </Text>
+              </View>
+            ) : (
+              <View className="flex-row items-center gap-2 rounded-xl border border-dashed border-gray-300 bg-white px-4 py-3">
+                <Ionicons name="pin-outline" size={16} color="#9CA3AF" />
+                <Text className="text-[12px] font-medium text-gray-500">
+                  Tap the map to drop a pin
+                </Text>
+              </View>
+            )}
+
+            <View className="mt-3 flex-row gap-2">
+              {pin ? (
+                <Pressable
+                  onPress={() => setPin(null)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Clear pin"
+                  className="h-12 flex-1 items-center justify-center rounded-xl border border-[#E4E6D8] bg-white active:opacity-80"
+                >
+                  <Text className="text-[13px] font-semibold text-[#B42318]">
+                    Clear
+                  </Text>
+                </Pressable>
+              ) : null}
+              <Pressable
+                onPress={() => setMapExpanded(false)}
+                disabled={!pin}
+                accessibilityRole="button"
+                accessibilityLabel="Use this pin"
+                style={{ flex: 2 }}
+                className={`h-12 flex-row items-center justify-center rounded-xl bg-primary ${
+                  pin ? "active:opacity-90" : "opacity-50"
+                }`}
+              >
+                <Ionicons name="checkmark-circle" size={17} color="#fff" />
+                <Text className="ml-1.5 text-[14px] font-semibold text-white">
+                  Use this pin
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        </SafeAreaView>
+      </Modal>
     </SafeAreaView>
   );
 }
