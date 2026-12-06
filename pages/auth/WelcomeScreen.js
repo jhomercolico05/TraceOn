@@ -156,7 +156,8 @@ export default function WelcomeScreen({ navigation }) {
   const isLast = currentSlide === slideCount - 1;
 
   const heroOpacity = fade.interpolate({ inputRange: [0, 1], outputRange: [0, 1] });
-  const heroTranslateY = rise.interpolate({ inputRange: [18, 0], outputRange: [18, 0] });
+  // rise animates from 18 -> 0; interpolate with increasing inputRange
+  const heroTranslateY = rise.interpolate({ inputRange: [0, 18], outputRange: [0, 18] });
   const heroTransform = [
     { opacity: heroOpacity },
     { translateY: heroTranslateY },
