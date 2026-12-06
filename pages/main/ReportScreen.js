@@ -420,7 +420,7 @@ export default function ReportScreen({ navigation }) {
           <View className="mt-3 flex-row items-center gap-3">
             <Pressable
               onPress={() => {
-                if (navigation?.canGoBack?.()) navigation.goBack();
+                if (navigation?.canGoBack) navigation.goBack();
                 else navigation?.navigate("Home");
               }}
               hitSlop={8}

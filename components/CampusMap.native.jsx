@@ -69,7 +69,7 @@ export default function CampusMap({
     let data
     try {
       data = JSON.parse(event.nativeEvent.data)
-    } catch (error) {
+    } catch {
       return
     }
 
