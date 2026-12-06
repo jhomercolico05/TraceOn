@@ -156,7 +156,7 @@ const WelcomeScreen = ({ navigation }) => {
 
         {/* Hero content — overlaid on the full-screen picture */}
         <Animated.View style={[{ flex: 1 }, heroTransform]}>
-          <SafeAreaView edges={["top"]} style={{ paddingHorizontal: CARD_PADDING, paddingTop: 8 }}>
+          <SafeAreaView edges={["top"]} style={{ height: cardTop, paddingHorizontal: CARD_PADDING, paddingTop: 8 }}>
             {/* Logo + campus pill */}
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
               <View style={{ flexDirection: "row", alignItems: "center" }}>
@@ -204,7 +204,7 @@ const WelcomeScreen = ({ navigation }) => {
             </View>
 
             {/* Hero text, vertically centred in remaining space */}
-            <View style={{ flex: 1, justifyContent: "center", paddingBottom: height * 0.1 }}>
+            <View style={{ flex: 1, justifyContent: "center", paddingBottom: 16 }}>
               <Text style={{ fontSize: 11, fontWeight: "800", letterSpacing: 2.4, color: COLORS.gold }}>
                 CAMPUS LOST & FOUND
               </Text>

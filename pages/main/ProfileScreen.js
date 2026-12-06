@@ -1134,10 +1134,14 @@ export default function ProfileScreen({ navigation }) {
         <Pressable
           onPress={signOut}
           accessibilityRole="button"
-          className="mt-4 h-12 flex-row items-center justify-center rounded-2xl border border-border bg-card"
+          accessibilityLabel="Sign out"
+          className="mt-4 h-12 w-full flex-row items-center justify-center rounded-2xl border border-border bg-card"
         >
           <Ionicons name="log-out-outline" size={18} color="#B42318" />
-          <Text className="ml-2 text-sm font-semibold text-destructive">
+          <Text
+            numberOfLines={1}
+            className="ml-2 shrink-0 text-sm font-semibold text-destructive"
+          >
             Sign out
           </Text>
         </Pressable>

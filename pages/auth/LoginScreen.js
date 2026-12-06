@@ -25,6 +25,7 @@ export default function LoginScreen({ navigation }) {
     isMock ? "student@cvsu.edu.ph" : "",
   );
   const [password, setPassword] = useState(isMock ? "password123" : "");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -121,11 +122,25 @@ export default function LoginScreen({ navigation }) {
               <TextInput
                 value={password}
                 onChangeText={setPassword}
-                secureTextEntry
+                secureTextEntry={!showPassword}
                 placeholder="Enter your password"
                 placeholderTextColor="#8A938C"
                 className="ml-3 flex-1 text-[15px] font-medium text-foreground"
               />
+              <Pressable
+                onPress={() => setShowPassword((value) => !value)}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  showPassword ? "Hide password" : "Show password"
+                }
+              >
+                <Ionicons
+                  name={showPassword ? "eye-off-outline" : "eye-outline"}
+                  size={19}
+                  color="#8A938C"
+                />
+              </Pressable>
             </View>
 
             {/* Forgot password */}
