@@ -1,0 +1,37 @@
+{
+  "expo": {
+    "name": "TraceOn",
+    "slug": "finalProject",
+    "version": "1.0.0",
+    "scheme": "traceon",
+    "orientation": "portrait",
+    "icon": "./assets/welcome-logo.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "ph.edu.cvsu.traceon"
+    },
+    "android": {
+      "package": "ph.edu.cvsu.traceon",
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/welcome-logo.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/welcome-logo.png"
+      }
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro"
+    },
+    "plugins": [
+      "expo-font",
+      "expo-status-bar"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "9ac905dc-4859-4b2f-8561-5093f213e3d8"
+      }
+    }
+  }
+}
