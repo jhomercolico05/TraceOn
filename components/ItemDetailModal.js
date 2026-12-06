@@ -89,18 +89,21 @@ export default function ItemDetailModal({
   onClaim,
   claiming = false,
   claimed = false,
+  isClaimed = false,
 }) {
   const { session } = useAuth()
   const [imageFailed, setImageFailed] = useState(false)
   const [lastItemId, setLastItemId] = useState(item?.id)
   const [saved, setSaved] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [userClaimed, setUserClaimed] = useState(false)
 
   // Reset the failed-image flag when the shown report changes.
   if (item?.id !== lastItemId) {
     setLastItemId(item?.id)
     setImageFailed(false)
     setSaved(false)
+    setUserClaimed(false)
   }
 
   const userId = session?.user?.id
@@ -114,14 +117,25 @@ export default function ItemDetailModal({
       }
     }
 
-    supabase
-      .from('saved_reports')
-      .select('report_id')
-      .eq('user_id', userId)
-      .eq('report_id', itemId)
-      .then(({ data }) => {
-        if (active) setSaved(Boolean(data?.length))
-      })
+    // Check both saved and claimed state
+    Promise.all([
+      supabase
+        .from('saved_reports')
+        .select('report_id')
+        .eq('user_id', userId)
+        .eq('report_id', itemId),
+      supabase
+        .from('claims')
+        .select('report_id')
+        .eq('claimant_id', userId)
+        .eq('report_id', itemId)
+        .neq('status', 'rejected'),
+    ]).then(([{ data: savedData }, { data: claimsData }]) => {
+      if (active) {
+        setSaved(Boolean(savedData?.length))
+        setUserClaimed(Boolean(claimsData?.length))
+      }
+    })
 
     return () => {
       active = false
@@ -328,34 +342,38 @@ export default function ItemDetailModal({
                   </View>
                 </View>
 
-                <Pressable
-                  onPress={claimed ? onClose : onClaim}
-                  disabled={claiming}
-                  className={`mt-[18px] h-[50px] flex-row items-center justify-center gap-2 rounded-2xl ${
-                    claimed ? 'bg-foreground' : 'bg-primary'
-                  } ${claiming ? 'opacity-90' : 'active:opacity-90'}`}
-                >
-                  {claiming ? (
-                    <ActivityIndicator color="#FFFFFF" size="small" />
-                  ) : (
-                    <>
-                      <Ionicons
-                        name={
-                          claimed ? 'checkmark-circle' : 'hand-left-outline'
-                        }
-                        size={17}
-                        color="#FFFFFF"
-                      />
-                      <Text className="text-sm font-bold text-primary-foreground">
-                        {claimed
-                          ? 'Claim sent — waiting for review'
-                          : item.type === 'found'
-                            ? 'This might be mine'
-                            : 'I found this'}
-                      </Text>
-                    </>
-                  )}
-                </Pressable>
+                {/* Claim button - hide if already claimed by this user or reported as claimed */}
+                {(isClaimed || userClaimed || claimed) ? (
+                  <View className="mt-[18px] h-[50px] flex-row items-center justify-center gap-2 rounded-2xl bg-primary/10">
+                    <Ionicons name="checkmark-circle" size={17} color="#14614A" />
+                    <Text className="text-sm font-bold text-primary">
+                      Claim sent — waiting for review
+                    </Text>
+                  </View>
+                ) : (
+                  <Pressable
+                    onPress={onClaim}
+                    disabled={claiming}
+                    className={`mt-[18px] h-[50px] flex-row items-center justify-center gap-2 rounded-2xl bg-primary ${
+                      claiming ? 'opacity-90' : 'active:opacity-90'
+                    }`}
+                  >
+                    {claiming ? (
+                      <ActivityIndicator color="#FFFFFF" size="small" />
+                    ) : (
+                      <>
+                        <Ionicons
+                          name={item.type === 'found' ? 'hand-left-outline' : 'hand-right-outline'}
+                          size={17}
+                          color="#FFFFFF"
+                        />
+                        <Text className="text-sm font-bold text-primary-foreground">
+                          {item.type === 'found' ? 'This might be mine' : 'I found this'}
+                        </Text>
+                      </>
+                    )}
+                  </Pressable>
+                )}
 
                 <Pressable
                   onPress={onClose}

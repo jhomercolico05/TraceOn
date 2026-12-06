@@ -96,6 +96,7 @@ export default function HomeScreen({ navigation, route }) {
   const [savingItemId, setSavingItemId] = useState(null);
   const [savedItems, setSavedItems] = useState(new Set());
   const [hiddenIds, setHiddenIds] = useState([]);
+  const [claimedItems, setClaimedItems] = useState(new Set());
 
   useEffect(() => {
     let active = true;
@@ -115,6 +116,8 @@ export default function HomeScreen({ navigation, route }) {
 
   // Load the reports this user has bookmarked so the Save buttons start in the
   // right state after a refresh or sign-in.
+  // Load the reports this user has bookmarked so the Save buttons start in the
+  // right state after a refresh or sign-in.
   useEffect(() => {
     let active = true;
     const userId = user?.id;
@@ -125,19 +128,32 @@ export default function HomeScreen({ navigation, route }) {
 
       if (!userId) {
         setSavedItems(new Set());
+        setClaimedItems(new Set());
         return;
       }
 
       try {
-        const { data } = await supabase
-          .from("saved_reports")
-          .select("report_id")
-          .eq("user_id", userId);
+        const [{ data: savedData }, { data: claimsData }] = await Promise.all([
+          supabase
+            .from("saved_reports")
+            .select("report_id")
+            .eq("user_id", userId),
+          supabase
+            .from("claims")
+            .select("report_id")
+            .eq("claimant_id", userId)
+            .neq("status", "rejected"),
+        ]);
+
         if (active) {
-          setSavedItems(new Set((data || []).map((row) => row.report_id)));
+          setSavedItems(new Set((savedData || []).map((row) => row.report_id)));
+          setClaimedItems(new Set((claimsData || []).map((row) => row.report_id)));
         }
       } catch {
-        if (active) setSavedItems(new Set());
+        if (active) {
+          setSavedItems(new Set());
+          setClaimedItems(new Set());
+        }
       }
     })();
 
@@ -179,6 +195,8 @@ export default function HomeScreen({ navigation, route }) {
       return;
     }
     setClaimed(true);
+    // Optimistically add to claimed items set so UI updates immediately
+    setClaimedItems(prev => new Set(prev).add(target.id));
   }, [claiming, selected]);
 
   const handleSave = useCallback(async (itemId, nextSaved) => {
@@ -264,6 +282,25 @@ export default function HomeScreen({ navigation, route }) {
       AsyncStorage.setItem(HIDDEN_KEY, JSON.stringify(next)).catch(() => {});
       return next;
     });
+  }, []);
+
+  const handleEdit = useCallback((item) => {
+    // Navigate to Report screen with edit mode
+    navigation?.navigate("Report", { editItem: item });
+  }, [navigation]);
+
+  const handleReport = useCallback((item) => {
+    Alert.alert(
+      'Report this post',
+      'This will notify moderators. Are you sure?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Report', style: 'destructive', onPress: () => {
+          notify('Reported', 'Thank you. Our team will review this post.');
+          // TODO: Insert into moderation table
+        }}
+      ]
+    );
   }, []);
 
   const load = useCallback(async (options) => {
@@ -388,15 +425,18 @@ export default function HomeScreen({ navigation, route }) {
         onClaim={() => handleClaim(item)}
         onSave={(next) => handleSave(item.id, next)}
         onShare={handleShare}
+        onEdit={handleEdit}
+        onReport={handleReport}
         claiming={claiming && selected?.id === item.id}
         saving={savingItemId === item.id}
         saved={savedItems.has(item.id)}
         disabled={user?.id === item.reporter_id}
         onDelete={handleDeleteReport}
         onHide={handleHideReport}
+        isClaimed={claimedItems.has(item.id)}
       />
     </View>
-  ), [feedHeight, claiming, selected, handleClaim, handleSave, handleShare, handleDeleteReport, handleHideReport, user?.id, savingItemId, savedItems]);
+  ), [feedHeight, claiming, selected, handleClaim, handleSave, handleShare, handleEdit, handleReport, handleDeleteReport, handleHideReport, user?.id, savingItemId, savedItems, claimedItems]);
 
   const ListEmptyComponent = useCallback(() => (
     <View className="items-center rounded-2xl border border-dashed border-border bg-card p-6 py-12 mx-4 mt-4">
@@ -563,6 +603,7 @@ export default function HomeScreen({ navigation, route }) {
         onClaim={handleClaim}
         claiming={claiming}
         claimed={claimed}
+        isClaimed={selected ? claimedItems.has(selected.id) : false}
       />
     </SafeAreaView>
   );

@@ -1,11 +1,11 @@
 import React, { useState, useCallback } from 'react';
-import { Image, Pressable, View, Text, ActivityIndicator, StyleSheet } from 'react-native';
+import { Image, Pressable, View, Text, ActivityIndicator, StyleSheet, Alert, Share } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
 import { cssInterop } from 'nativewind';
 
 import { useAuth } from '../context/AuthProvider';
-import { shareReport } from '../lib/shareReport';
+import { shareReport, copyReportLink } from '../lib/shareReport';
 
 cssInterop(BlurView, { className: 'style' });
 
@@ -68,12 +68,15 @@ export default function PostCard({
   onClaim,
   onSave,
   onShare,
+  onEdit,
+  onReport,
   claiming,
   saving,
   saved,
   disabled,
   onDelete,
   onHide,
+  isClaimed,
 }) {
   const { user, profile } = useAuth();
   const type = TYPE_STYLE[item.type] || TYPE_STYLE.lost;
@@ -82,6 +85,8 @@ export default function PostCard({
   const occurred = formatOccurred(item.occurred_at);
   const ownerId = item.reporter_id || item.user_id;
   const isOwnPost = Boolean(user?.id && ownerId && user.id === ownerId);
+  const isReturned = item.status === 'returned' || item.type === 'returned';
+  const isClaimedLocal = isClaimed || (item.claimed === true);
   // Use the reporter's denormalized avatar. Only fall back to the signed-in
   // user's own photo for their own posts so other people never show the
   // viewer's picture.
@@ -122,19 +127,38 @@ export default function PostCard({
     onHide?.(item);
   }, [onHide, item, closeMenu]);
 
+  const handleEdit = useCallback(() => {
+    closeMenu();
+    onEdit?.(item);
+  }, [onEdit, item, closeMenu]);
+
+  const handleReport = useCallback(() => {
+    closeMenu();
+    onReport?.(item);
+  }, [onReport, item, closeMenu]);
+
+  const handleCopyLink = useCallback(async () => {
+    closeMenu();
+    try {
+      await copyReportLink(item);
+      Alert.alert('Link copied', 'Report link copied to clipboard');
+    } catch {
+      Alert.alert('Failed to copy', 'Could not copy link to clipboard');
+    }
+  }, [item]);
+
   const handleSave = useCallback(() => {
     if (saving) return;
-    // The parent owns the saved state and the database write so the bookmark
-    // stays in sync everywhere the report is rendered.
     onSave?.(!saved);
   }, [saving, saved, onSave]);
 
   const handleClaim = useCallback(() => {
-    if (claiming || isReturned || disabled) return;
+    if (claiming || isReturned || disabled || isClaimedLocal) return;
     onClaim?.();
-  }, [claiming, isReturned, disabled, onClaim]);
+  }, [claiming, isReturned, disabled, isClaimedLocal, onClaim]);
 
   const handleShare = useCallback(async () => {
+    closeMenu();
     if (onShare) {
       await onShare(item);
       return;
@@ -206,41 +230,21 @@ export default function PostCard({
             accessibilityLabel="Close post options"
           />
           <View
-            className="absolute right-3 top-[46px] z-50 w-56 overflow-hidden rounded-2xl border border-border bg-card"
+            className="absolute right-3 top-[46px] z-50 w-60 overflow-hidden rounded-2xl border border-border bg-card"
             style={{ elevation: 14, shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 14, shadowOffset: { width: 0, height: 6 } }}
           >
-            {isOwnPost ? (
-              confirmingDelete ? (
-                <>
-                  <View className="px-4 py-3">
-                    <Text className="text-sm font-semibold text-foreground">Delete this post?</Text>
-                    <Text className="mt-0.5 text-xs text-muted-foreground">This cannot be undone.</Text>
-                  </View>
-                  <View className="flex-row border-t border-border">
-                    <Pressable
-                      onPress={closeMenu}
-                      accessibilityRole="button"
-                      accessibilityLabel="Cancel delete"
-                      className="flex-1 items-center py-3 active:bg-muted"
-                    >
-                      <Text className="text-sm font-semibold text-foreground">Cancel</Text>
-                    </Pressable>
-                    <Pressable
-                      onPress={handleDelete}
-                      disabled={deleting}
-                      accessibilityRole="button"
-                      accessibilityLabel="Confirm delete post"
-                      className="flex-1 items-center border-l border-border py-3 active:bg-muted"
-                    >
-                      {deleting ? (
-                        <ActivityIndicator size="small" color="#B42318" />
-                      ) : (
-                        <Text className="text-sm font-bold text-destructive">Delete</Text>
-                      )}
-                    </Pressable>
-                  </View>
-                </>
-              ) : (
+            {/* Owner-only actions */}
+            {isOwnPost && !isReturned && !confirmingDelete ? (
+              <>
+                <Pressable
+                  onPress={handleEdit}
+                  accessibilityRole="button"
+                  accessibilityLabel="Edit post"
+                  className="flex-row items-center gap-2.5 px-4 py-3.5 active:bg-muted"
+                >
+                  <Ionicons name="create-outline" size={17} color="#14614A" />
+                  <Text className="text-sm font-semibold text-foreground">Edit post</Text>
+                </Pressable>
                 <Pressable
                   onPress={() => setConfirmingDelete(true)}
                   accessibilityRole="button"
@@ -250,8 +254,45 @@ export default function PostCard({
                   <Ionicons name="trash-outline" size={17} color="#B42318" />
                   <Text className="text-sm font-semibold text-destructive">Delete post</Text>
                 </Pressable>
-              )
-            ) : (
+                <View className="h-px bg-border mx-3" />
+              </>
+            ) : null}
+
+            {/* Confirm delete for owner */}
+            {isOwnPost && confirmingDelete && (
+              <>
+                <View className="px-4 py-3">
+                  <Text className="text-sm font-semibold text-foreground">Delete this post?</Text>
+                  <Text className="mt-0.5 text-xs text-muted-foreground">This cannot be undone.</Text>
+                </View>
+                <View className="flex-row border-t border-border">
+                  <Pressable
+                    onPress={closeMenu}
+                    accessibilityRole="button"
+                    accessibilityLabel="Cancel delete"
+                    className="flex-1 items-center py-3 active:bg-muted"
+                  >
+                    <Text className="text-sm font-semibold text-foreground">Cancel</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={handleDelete}
+                    disabled={deleting}
+                    accessibilityRole="button"
+                    accessibilityLabel="Confirm delete post"
+                    className="flex-1 items-center border-l border-border py-3 active:bg-muted"
+                  >
+                    {deleting ? (
+                      <ActivityIndicator size="small" color="#B42318" />
+                    ) : (
+                      <Text className="text-sm font-bold text-destructive">Delete</Text>
+                    )}
+                  </Pressable>
+                </View>
+              </>
+            )}
+
+            {/* Universal actions */}
+            {!isOwnPost ? (
               <Pressable
                 onPress={handleHide}
                 accessibilityRole="button"
@@ -261,7 +302,37 @@ export default function PostCard({
                 <Ionicons name="eye-off-outline" size={17} color="#4B554E" />
                 <Text className="text-sm font-semibold text-foreground">Hide post</Text>
               </Pressable>
-            )}
+            ) : null}
+
+            <Pressable
+              onPress={handleCopyLink}
+              accessibilityRole="button"
+              accessibilityLabel="Copy link"
+              className="flex-row items-center gap-2.5 px-4 py-3.5 active:bg-muted"
+            >
+              <Ionicons name="link-outline" size={17} color="#4B554E" />
+              <Text className="text-sm font-semibold text-foreground">Copy link</Text>
+            </Pressable>
+
+            <Pressable
+              onPress={handleShare}
+              accessibilityRole="button"
+              accessibilityLabel="Share"
+              className="flex-row items-center gap-2.5 px-4 py-3.5 active:bg-muted"
+            >
+              <Ionicons name="share-social-outline" size={17} color="#4B554E" />
+              <Text className="text-sm font-semibold text-foreground">Share</Text>
+            </Pressable>
+
+            <Pressable
+              onPress={handleReport}
+              accessibilityRole="button"
+              accessibilityLabel="Report post"
+              className="flex-row items-center gap-2.5 px-4 py-3.5 active:bg-muted"
+            >
+              <Ionicons name="flag-outline" size={17} color="#B42318" />
+              <Text className="text-sm font-semibold text-destructive">Report</Text>
+            </Pressable>
           </View>
         </>
       ) : null}
@@ -310,16 +381,23 @@ export default function PostCard({
 
       {/* 3. Action Bar (Claim, Save, Share) */}
       <View className="flex-row items-center px-3">
-        <Pressable
-          onPress={handleClaim}
-          disabled={claiming || isReturned || disabled}
-          accessibilityRole="button"
-          accessibilityLabel={`Claim ${item.title}`}
-          className="min-h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl px-2 active:bg-muted"
-        >
-          <Ionicons name="hand-right-outline" size={18} color="#4B554E" />
-          <Text className="text-xs font-semibold text-foreground">Claim</Text>
-        </Pressable>
+        {!isClaimedLocal ? (
+          <Pressable
+            onPress={handleClaim}
+            disabled={claiming || isReturned || disabled}
+            accessibilityRole="button"
+            accessibilityLabel={`Claim ${item.title}`}
+            className="min-h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl px-2 active:bg-muted"
+          >
+            <Ionicons name="hand-right-outline" size={18} color="#4B554E" />
+            <Text className="text-xs font-semibold text-foreground">Claim</Text>
+          </Pressable>
+        ) : (
+          <View className="min-h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl px-2 bg-primary/10">
+            <Ionicons name="checkmark-circle" size={18} color="#14614A" />
+            <Text className="text-xs font-semibold text-primary">Claimed</Text>
+          </View>
+        )}
 
         <Pressable
           onPress={handleSave}
