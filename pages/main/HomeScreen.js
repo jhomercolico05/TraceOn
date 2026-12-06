@@ -13,6 +13,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { useAuth } from "../../context/AuthProvider";
 import { supabase } from "../../lib/supabase";
@@ -45,6 +46,7 @@ function normalize(row) {
 }
 
 const PAGE_SIZE = 12;
+const HIDDEN_KEY = "traceon:hidden-reports";
 
 async function queryReports(from) {
   const to = from + PAGE_SIZE - 1;
@@ -89,6 +91,21 @@ export default function HomeScreen({ navigation, route }) {
   const [claiming, setClaiming] = useState(false);
   const [claimed, setClaimed] = useState(false);
   const [savingItemId, setSavingItemId] = useState(null);
+  const [hiddenIds, setHiddenIds] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    AsyncStorage.getItem(HIDDEN_KEY)
+      .then((raw) => {
+        if (!active || !raw) return;
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) setHiddenIds(parsed.map(String));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const flatListRef = useRef(null);
 
@@ -150,6 +167,34 @@ export default function HomeScreen({ navigation, route }) {
   const handleShare = useCallback(() => {
     // Share functionality can be added with expo-sharing
     console.log("Share pressed");
+  }, []);
+
+  const handleDeleteReport = useCallback(
+    async (item) => {
+      if (!user) return;
+      const { error } = await supabase
+        .from("reports")
+        .delete()
+        .eq("id", item.id)
+        .eq("reporter_id", user.id);
+      if (error) {
+        Alert.alert("Could not delete post", error.message);
+        throw error;
+      }
+      setReports((current) => current.filter((row) => row.id !== item.id));
+      setSelected((current) => (current?.id === item.id ? null : current));
+    },
+    [user],
+  );
+
+  const handleHideReport = useCallback((item) => {
+    setHiddenIds((current) => {
+      const id = String(item.id);
+      if (current.includes(id)) return current;
+      const next = [...current, id];
+      AsyncStorage.setItem(HIDDEN_KEY, JSON.stringify(next)).catch(() => {});
+      return next;
+    });
   }, []);
 
   const load = useCallback(async () => {
@@ -241,6 +286,7 @@ export default function HomeScreen({ navigation, route }) {
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     return reports.filter((r) => {
+      if (hiddenIds.includes(String(r.id))) return false;
       const matchesFilter =
         filter === "All" ||
         (filter === "Returned" ? r.status === "returned" : r.type === filter.toLowerCase());
@@ -251,7 +297,7 @@ export default function HomeScreen({ navigation, route }) {
         (r.category || "").toLowerCase().includes(q);
       return matchesFilter && matchesQuery;
     });
-  }, [reports, filter, query]);
+  }, [reports, filter, query, hiddenIds]);
 
   const today = new Date().toLocaleDateString(undefined, {
     weekday: "long",
@@ -276,9 +322,11 @@ export default function HomeScreen({ navigation, route }) {
         saving={savingItemId === item.id}
         saved={false}
         disabled={user?.id === item.reporter_id}
+        onDelete={handleDeleteReport}
+        onHide={handleHideReport}
       />
     </View>
-  ), [feedHeight, claiming, selected, handleClaim, handleSave, handleShare, user?.id]);
+  ), [feedHeight, claiming, selected, handleClaim, handleSave, handleShare, handleDeleteReport, handleHideReport, user?.id]);
 
   const ListEmptyComponent = useCallback(() => (
     <View className="items-center rounded-2xl border border-dashed border-border bg-card p-6 py-12 mx-4 mt-4">

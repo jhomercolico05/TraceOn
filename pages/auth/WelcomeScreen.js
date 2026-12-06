@@ -354,7 +354,7 @@ const WelcomeScreen = ({ navigation }) => {
           </View>
 
           {/* Navigation buttons */}
-          <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center" }}>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
             {currentSlide > 0 ? (
               <TouchableOpacity
                 onPress={handleBack}

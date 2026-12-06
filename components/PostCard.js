@@ -1,5 +1,5 @@
 import React, { useState, useCallback } from 'react';
-import { Image, Pressable, View, Text, ActivityIndicator, Platform } from 'react-native';
+import { Image, Pressable, View, Text, ActivityIndicator, Platform, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
 import { cssInterop } from 'nativewind';
@@ -72,6 +72,8 @@ export default function PostCard({
   saving,
   saved,
   disabled,
+  onDelete,
+  onHide,
 }) {
   const { user } = useAuth();
   const type = TYPE_STYLE[item.type] || TYPE_STYLE.lost;
@@ -82,9 +84,37 @@ export default function PostCard({
   const reporterName = item.user_name || 'Anonymous';
   const reporterInitials = getInitials(reporterName);
   const avatarColor = getAvatarColor(item.user_id || 'anon');
+  const ownerId = item.reporter_id || item.user_id;
+  const isOwnPost = Boolean(user?.id && ownerId && user.id === ownerId);
 
   const [imageFailed, setImageFailed] = useState(false);
   const [imageLoaded, setImageLoaded] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  const closeMenu = useCallback(() => {
+    setMenuOpen(false);
+    setConfirmingDelete(false);
+  }, []);
+
+  const handleDelete = useCallback(async () => {
+    if (deleting) return;
+    setDeleting(true);
+    try {
+      await onDelete?.(item);
+      closeMenu();
+    } catch {
+      // Parent surfaces the error.
+    } finally {
+      setDeleting(false);
+    }
+  }, [deleting, onDelete, item, closeMenu]);
+
+  const handleHide = useCallback(() => {
+    closeMenu();
+    onHide?.(item);
+  }, [onHide, item, closeMenu]);
 
   const handleSave = useCallback(async () => {
     if (saving || !user) return;
@@ -154,14 +184,88 @@ export default function PostCard({
           </View>
         </View>
         <Pressable
+          onPress={() => {
+            setConfirmingDelete(false);
+            setMenuOpen((open) => !open);
+          }}
           accessibilityRole="button"
-          accessibilityLabel="More options"
+          accessibilityLabel="Post options"
+          accessibilityState={{ expanded: menuOpen }}
           className="p-2 rounded-full hover:bg-muted"
           hitSlop={8}
         >
           <Ionicons name="ellipsis-horizontal" size={18} color="#8A938C" />
         </Pressable>
       </View>
+
+      {/* Options menu */}
+      {menuOpen ? (
+        <>
+          <Pressable
+            style={[StyleSheet.absoluteFillObject, { zIndex: 40 }]}
+            onPress={closeMenu}
+            accessibilityLabel="Close post options"
+          />
+          <View
+            className="absolute right-3 top-[46px] z-50 w-56 overflow-hidden rounded-2xl border border-border bg-card"
+            style={{ elevation: 14, shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 14, shadowOffset: { width: 0, height: 6 } }}
+          >
+            {isOwnPost ? (
+              confirmingDelete ? (
+                <>
+                  <View className="px-4 py-3">
+                    <Text className="text-sm font-semibold text-foreground">Delete this post?</Text>
+                    <Text className="mt-0.5 text-xs text-muted-foreground">This cannot be undone.</Text>
+                  </View>
+                  <View className="flex-row border-t border-border">
+                    <Pressable
+                      onPress={closeMenu}
+                      accessibilityRole="button"
+                      accessibilityLabel="Cancel delete"
+                      className="flex-1 items-center py-3 active:bg-muted"
+                    >
+                      <Text className="text-sm font-semibold text-foreground">Cancel</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={handleDelete}
+                      disabled={deleting}
+                      accessibilityRole="button"
+                      accessibilityLabel="Confirm delete post"
+                      className="flex-1 items-center border-l border-border py-3 active:bg-muted"
+                    >
+                      {deleting ? (
+                        <ActivityIndicator size="small" color="#B42318" />
+                      ) : (
+                        <Text className="text-sm font-bold text-destructive">Delete</Text>
+                      )}
+                    </Pressable>
+                  </View>
+                </>
+              ) : (
+                <Pressable
+                  onPress={() => setConfirmingDelete(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Delete post"
+                  className="flex-row items-center gap-2.5 px-4 py-3.5 active:bg-muted"
+                >
+                  <Ionicons name="trash-outline" size={17} color="#B42318" />
+                  <Text className="text-sm font-semibold text-destructive">Delete post</Text>
+                </Pressable>
+              )
+            ) : (
+              <Pressable
+                onPress={handleHide}
+                accessibilityRole="button"
+                accessibilityLabel="Hide post"
+                className="flex-row items-center gap-2.5 px-4 py-3.5 active:bg-muted"
+              >
+                <Ionicons name="eye-off-outline" size={17} color="#4B554E" />
+                <Text className="text-sm font-semibold text-foreground">Hide post</Text>
+              </Pressable>
+            )}
+          </View>
+        </>
+      ) : null}
 
       {/* 2. Image Section (Pressable to open detail modal) */}
       <Pressable
