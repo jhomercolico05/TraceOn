@@ -104,6 +104,7 @@ function Shell() {
     navigate: (name, params = null) =>
       setStack((s) => [...s, { name, params }]),
     goBack: () => setStack((s) => (s.length > 1 ? s.slice(0, -1) : s)),
+    canGoBack: () => stack.length > 1,
     // Resetting drops the rest of the stack.
     reset: (name, params = null) => setStack([{ name, params }]),
     // Used by screens that consume a one-off param (e.g. open this report).

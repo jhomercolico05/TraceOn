@@ -55,6 +55,10 @@ export function AuthProvider({ children }) {
       if (!active) return;
       setSession(data ? data.session ?? null : null);
       setLoading(false);
+    }).catch(() => {
+      if (!active) return;
+      setSession(null);
+      setLoading(false);
     });
 
     const { data: listener } = supabase.auth.onAuthStateChange(

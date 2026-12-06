@@ -417,13 +417,27 @@ export default function ReportScreen({ navigation }) {
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{ paddingBottom: 28 }}
         >
-          <View className="mt-3">
-            <Text className="text-[11px] font-semibold tracking-widest text-primary">
-              NEW REPORT
-            </Text>
-            <Text className="mt-1 text-[25px] font-bold text-gray-900">
-              Report an item
-            </Text>
+          <View className="mt-3 flex-row items-center gap-3">
+            <Pressable
+              onPress={() => {
+                if (navigation?.canGoBack?.()) navigation.goBack();
+                else navigation?.navigate("Home");
+              }}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
+              className="h-10 w-10 items-center justify-center rounded-full border border-border bg-card"
+            >
+              <Ionicons name="chevron-back" size={20} color="#0E4A38" />
+            </Pressable>
+            <View className="flex-1">
+              <Text className="text-[11px] font-semibold tracking-widest text-primary">
+                NEW REPORT
+              </Text>
+              <Text className="mt-1 text-[25px] font-bold text-gray-900">
+                Report an item
+              </Text>
+            </View>
           </View>
 
           {/* Form Card */}

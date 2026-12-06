@@ -215,16 +215,6 @@ export default function MapScreen({ navigation }) {
       >
         <View className="pb-[110px]">
           <View className="flex-row items-center gap-3">
-            <Pressable
-              onPress={() => navigation?.goBack()}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel="Go back"
-              className="h-10 w-10 items-center justify-center rounded-full border border-border bg-card"
-            >
-              <Ionicons name="chevron-back" size={20} color={COLORS.text} />
-            </Pressable>
-
             <View className="flex-1">
               <Text className="text-[10px] font-bold tracking-[1.4px] text-primary">
                 INTERACTIVE 2D MAP
