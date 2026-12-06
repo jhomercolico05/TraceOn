@@ -157,6 +157,12 @@ export default function HomeScreen({ navigation, route }) {
       Alert.alert("Sign in required", "Please sign in to claim an item.");
       return;
     }
+    // Guard against missing reporter_id (should not happen with proper denormalization)
+    if (!target.reporter_id) {
+      console.warn("[handleClaim] target.reporter_id is undefined");
+      Alert.alert("Cannot claim", "This report is missing ownership info. Please try again.");
+      return;
+    }
     if (currentUser.id === target.reporter_id) {
       Alert.alert("This is your report", "You cannot claim your own report.");
       return;
@@ -377,28 +383,8 @@ export default function HomeScreen({ navigation, route }) {
 
   const [feedHeight, setFeedHeight] = useState(0);
 
-  const renderItem = useCallback(({ item }) => (
-    <View style={{ height: feedHeight }}>
-      <PostCard
-        item={item}
-        onPressImage={() => {
-          setClaimed(false);
-          setSelected(item);
-        }}
-        onClaim={() => handleClaim(item)}
-        onSave={(next) => handleSave(item.id, next)}
-        onShare={handleShare}
-        claiming={claiming && selected?.id === item.id}
-        saving={savingItemId === item.id}
-        saved={savedItems.has(item.id)}
-        disabled={user?.id === item.reporter_id}
-        onDelete={handleDeleteReport}
-        onHide={handleHideReport}
-      />
-    </View>
-  ), [feedHeight, claiming, selected, handleClaim, handleSave, handleShare, handleDeleteReport, handleHideReport, user?.id, savingItemId, savedItems]);
-
-  const ListEmptyComponent = useCallback(() => (
+  // ListEmptyComponent defined outside render to avoid creating component during render
+  const ListEmptyComponent = useMemo(() => (
     <View className="items-center rounded-2xl border border-dashed border-border bg-card p-6 py-12 mx-4 mt-4">
       <View className="h-12 w-12 items-center justify-center rounded-full bg-muted">
         <Ionicons name="file-tray-outline" size={24} color="#8A938C" />
@@ -413,6 +399,27 @@ export default function HomeScreen({ navigation, route }) {
       </Text>
     </View>
   ), [reports.length]);
+
+  const renderItem = useCallback(({ item }) => (
+    <View style={{ height: feedHeight }}>
+      <PostCard
+        item={item}
+        onPressImage={() => {
+          setClaimed(false);
+          setSelected(item);
+        }}
+        onClaim={handleClaim}
+        onSave={(next) => handleSave(item.id, next)}
+        onShare={handleShare}
+        claiming={claiming && selected?.id === item.id}
+        saving={savingItemId === item.id}
+        saved={savedItems.has(item.id)}
+        disabled={user?.id === item.reporter_id}
+        onDelete={handleDeleteReport}
+        onHide={handleHideReport}
+      />
+    </View>
+  ), [feedHeight, claiming, selected, handleClaim, handleSave, handleShare, handleDeleteReport, handleHideReport, user?.id, savingItemId, savedItems]);
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top"]}>

@@ -123,12 +123,16 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     let active = true;
 
-    supabase.auth.getSession().then(({ data }) => {
+    supabase.auth.getSession().then(({ data, error }) => {
       if (!active) return;
+      if (error) {
+        console.warn("[AuthProvider] getSession error:", error.message);
+      }
       setSession(data ? data.session ?? null : null);
       setLoading(false);
-    }).catch(() => {
+    }).catch((err) => {
       if (!active) return;
+      console.warn("[AuthProvider] getSession threw:", err?.message);
       setSession(null);
       setLoading(false);
     });
@@ -164,31 +168,40 @@ export function AuthProvider({ children }) {
         .from("profiles")
         .select("*")
         .eq("id", userId)
-        .single();
+        .maybeSingle(); // Use maybeSingle to avoid error if not found
 
-      if (active && data) {
+      if (!active) return;
+      if (error) {
+        console.warn("[AuthProvider] ensureProfile fetch error:", error.message);
+      }
+      if (data) {
         setProfile(data);
         return;
       }
 
-      // If profile doesn't exist, create it
+      // If profile doesn't exist, create it (with race condition handling)
       const { data: sessionData } = await supabase.auth.getSession();
       const userMeta = sessionData?.session?.user?.user_metadata || {};
       const email = sessionData?.session?.user?.email || "";
 
       const { data: newProfile, error: insertError } = await supabase
         .from("profiles")
-        .insert({
+        .upsert({
           id: userId,
           full_name: userMeta.full_name || email.split("@")[0] || "User",
           email: email,
           program: userMeta.program || null,
           role: "student",
-        })
+        }, { onConflict: "id" }) // Handles concurrent inserts gracefully
         .select()
         .single();
 
-      if (active && newProfile) {
+      if (!active) return;
+      if (insertError) {
+        console.warn("[AuthProvider] ensureProfile upsert error:", insertError.message);
+        return;
+      }
+      if (newProfile) {
         setProfile(newProfile);
       }
     }

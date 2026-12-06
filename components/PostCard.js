@@ -90,7 +90,8 @@ export default function PostCard({
     (isOwnPost ? profile?.avatar_url || user?.user_metadata?.avatar_url || null : null);
   const reporterName = item.user_name || 'Anonymous';
   const reporterInitials = getInitials(reporterName);
-  const avatarColor = getAvatarColor(item.user_id || 'anon');
+  // Use ownerId (reporter_id) so avatar color matches the actual reporter
+  const avatarColor = getAvatarColor(ownerId || 'anon');
 
   const [imageFailed, setImageFailed] = useState(false);
   const [imageLoaded, setImageLoaded] = useState(false);
@@ -168,6 +169,7 @@ export default function PostCard({
                 style={{ width: 32, height: 32, borderRadius: 16 }}
                 resizeMode="cover"
                 onError={() => setFailedAvatarUrl(avatarUrl)}
+                onLoad={() => setFailedAvatarUrl(null)}
               />
             ) : (
               <View className="h-8 w-8 rounded-full items-center justify-center" style={{ backgroundColor: avatarColor }}>
@@ -280,8 +282,11 @@ export default function PostCard({
               source={{ uri: item.photo_url }}
               style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, width: '100%', height: '100%' }}
               resizeMode="cover"
-              onLoadEnd={() => setImageLoaded(true)}
-              onError={() => setImageFailed(true)}
+              onLoad={() => setImageLoaded(true)}
+              onError={() => {
+                setImageFailed(true);
+                setImageLoaded(true); // Stop spinner on error too
+              }}
             />
             {!imageLoaded && (
               <View className="absolute inset-0 items-center justify-center bg-secondary">
