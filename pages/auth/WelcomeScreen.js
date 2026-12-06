@@ -119,9 +119,9 @@ export default function WelcomeScreen({ navigation }) {
   // ScrollView ref for programmatic scroll
   const scrollViewRef = useRef(null);
 
-  // Hero transforms
-  const fade = useRef(new Animated.Value(0)).current;
-  const rise = useRef(new Animated.Value(18)).current;
+  // Hero transforms - use refs properly (not .current during render)
+  const fade = useRef(new Animated.Value(0));
+  const rise = useRef(new Animated.Value(18));
 
   // Sync currentSlide when user swipes
   const onMomentumScrollEnd = useCallback((event) => {
@@ -135,8 +135,8 @@ export default function WelcomeScreen({ navigation }) {
   // Animate hero entrance
   useEffect(() => {
     Animated.parallel([
-      Animated.timing(fade, { toValue: 1, duration: 600, useNativeDriver: true, easing: Easing.out(Easing.cubic) }),
-      Animated.timing(rise, { toValue: 0, duration: 550, useNativeDriver: true, easing: Easing.out(Easing.cubic) }),
+      Animated.timing(fade.current, { toValue: 1, duration: 600, useNativeDriver: false, easing: Easing.out(Easing.cubic) }),
+      Animated.timing(rise.current, { toValue: 0, duration: 550, useNativeDriver: false, easing: Easing.out(Easing.cubic) }),
     ]).start();
   }, [fade, rise]);
 
@@ -155,9 +155,9 @@ export default function WelcomeScreen({ navigation }) {
   const handleSkip = () => goToSlide(slideCount - 1);
   const isLast = currentSlide === slideCount - 1;
 
-  const heroOpacity = fade.interpolate({ inputRange: [0, 1], outputRange: [0, 1] });
+  const heroOpacity = fade.current.interpolate({ inputRange: [0, 1], outputRange: [0, 1] });
   // rise animates from 18 -> 0; interpolate with increasing inputRange
-  const heroTranslateY = rise.interpolate({ inputRange: [0, 18], outputRange: [0, 18] });
+  const heroTranslateY = rise.current.interpolate({ inputRange: [0, 18], outputRange: [0, 18] });
   const heroTransform = [
     { opacity: heroOpacity },
     { translateY: heroTranslateY },

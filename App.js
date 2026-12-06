@@ -60,7 +60,7 @@ function Shell() {
   const [minElapsed, setMinElapsed] = useState(false);
   const [splashVisible, setSplashVisible] = useState(true);
   const [appMounted, setAppMounted] = useState(false);
-  const splashOpacity = useRef(new Animated.Value(1)).current;
+  const splashOpacity = useRef(new Animated.Value(1));
 
   useEffect(() => {
     const t = setTimeout(() => setMinElapsed(true), 1900);
@@ -74,7 +74,7 @@ function Shell() {
     // Mount the app as the splash begins to fade so the first screen's
     // entrance animation plays during the reveal.
     setAppMounted(true);
-    Animated.timing(splashOpacity, {
+    Animated.timing(splashOpacity.current, {
       toValue: 0,
       duration: 420,
       easing: Easing.out(Easing.cubic),
@@ -146,7 +146,7 @@ function Shell() {
       )}
       {splashVisible && (
         <Animated.View
-          style={[StyleSheet.absoluteFill, { opacity: splashOpacity }]}
+          style={[StyleSheet.absoluteFill, { opacity: splashOpacity.current }]}
           pointerEvents={splashShouldShow ? "auto" : "none"}
         >
           <AppSplash />
