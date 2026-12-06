@@ -1,11 +1,11 @@
 import React, { useState, useCallback } from 'react';
-import { Image, Pressable, View, Text, ActivityIndicator, Platform, StyleSheet } from 'react-native';
+import { Image, Pressable, View, Text, ActivityIndicator, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
 import { cssInterop } from 'nativewind';
 
 import { useAuth } from '../context/AuthProvider';
-import { supabase } from '../lib/supabase';
+import { shareReport } from '../lib/shareReport';
 
 cssInterop(BlurView, { className: 'style' });
 
@@ -75,20 +75,26 @@ export default function PostCard({
   onDelete,
   onHide,
 }) {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const type = TYPE_STYLE[item.type] || TYPE_STYLE.lost;
   const isReturned = item.status === 'returned' || item.type === 'returned';
   const catIcon = CATEGORY_ICONS[item.category?.toLowerCase()] || 'cube';
   const occurred = formatOccurred(item.occurred_at);
-  const avatarUrl = item.user_avatar || (user?.user_metadata?.avatar_url);
+  const ownerId = item.reporter_id || item.user_id;
+  const isOwnPost = Boolean(user?.id && ownerId && user.id === ownerId);
+  // Use the reporter's denormalized avatar. Only fall back to the signed-in
+  // user's own photo for their own posts so other people never show the
+  // viewer's picture.
+  const avatarUrl =
+    item.user_avatar ||
+    (isOwnPost ? profile?.avatar_url || user?.user_metadata?.avatar_url || null : null);
   const reporterName = item.user_name || 'Anonymous';
   const reporterInitials = getInitials(reporterName);
   const avatarColor = getAvatarColor(item.user_id || 'anon');
-  const ownerId = item.reporter_id || item.user_id;
-  const isOwnPost = Boolean(user?.id && ownerId && user.id === ownerId);
 
   const [imageFailed, setImageFailed] = useState(false);
   const [imageLoaded, setImageLoaded] = useState(false);
+  const [failedAvatarUrl, setFailedAvatarUrl] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -116,20 +122,12 @@ export default function PostCard({
     onHide?.(item);
   }, [onHide, item, closeMenu]);
 
-  const handleSave = useCallback(async () => {
-    if (saving || !user) return;
-    try {
-      const next = !saved;
-      if (next) {
-        await supabase.from('saved_items').insert({ user_id: user.id, report_id: item.id });
-      } else {
-        await supabase.from('saved_items').delete().eq('user_id', user.id).eq('report_id', item.id);
-      }
-      onSave?.(next);
-    } catch {
-      onSave?.(saved);
-    }
-  }, [user, item.id, saved, saving, onSave]);
+  const handleSave = useCallback(() => {
+    if (saving) return;
+    // The parent owns the saved state and the database write so the bookmark
+    // stays in sync everywhere the report is rendered.
+    onSave?.(!saved);
+  }, [saving, saved, onSave]);
 
   const handleClaim = useCallback(() => {
     if (claiming || isReturned || disabled) return;
@@ -137,14 +135,14 @@ export default function PostCard({
   }, [claiming, isReturned, disabled, onClaim]);
 
   const handleShare = useCallback(async () => {
-    if (Platform.OS === 'web' && navigator.share) {
-      await navigator.share({
-        title: item.title,
-        text: item.description,
-        url: window.location.href,
-      });
-    } else {
-      onShare?.();
+    if (onShare) {
+      await onShare(item);
+      return;
+    }
+    try {
+      await shareReport(item);
+    } catch {
+      // Without a parent handler there is nowhere to surface the error.
     }
   }, [item, onShare]);
 
@@ -164,11 +162,12 @@ export default function PostCard({
             accessibilityLabel={`${reporterName}'s profile`}
             hitSlop={8}
           >
-            {avatarUrl ? (
+            {avatarUrl && failedAvatarUrl !== avatarUrl ? (
               <Image
                 source={{ uri: avatarUrl }}
                 style={{ width: 32, height: 32, borderRadius: 16 }}
                 resizeMode="cover"
+                onError={() => setFailedAvatarUrl(avatarUrl)}
               />
             ) : (
               <View className="h-8 w-8 rounded-full items-center justify-center" style={{ backgroundColor: avatarColor }}>
@@ -329,7 +328,11 @@ export default function PostCard({
           accessibilityLabel={saved ? `Remove saved ${item.title}` : `Save ${item.title}`}
           className="min-h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl px-2 active:bg-muted"
         >
-          <Ionicons name={saved ? 'bookmark' : 'bookmark-outline'} size={18} color={saved ? '#14614A' : '#4B554E'} />
+          {saving ? (
+            <ActivityIndicator size="small" color={saved ? '#14614A' : '#4B554E'} />
+          ) : (
+            <Ionicons name={saved ? 'bookmark' : 'bookmark-outline'} size={18} color={saved ? '#14614A' : '#4B554E'} />
+          )}
           <Text className={`text-xs font-semibold ${saved ? 'text-primary' : 'text-foreground'}`}>
             {saved ? 'Saved' : 'Save'}
           </Text>
