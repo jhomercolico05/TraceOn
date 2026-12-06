@@ -17,6 +17,9 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { useAuth } from "../../context/AuthProvider";
 import { supabase } from "../../lib/supabase";
+import { attachReporterAvatars } from "../../lib/avatars";
+import { notify } from "../../lib/notify";
+import { shareReport } from "../../lib/shareReport";
 import ItemDetailModal from "../../components/ItemDetailModal";
 import PostCard from "../../components/PostCard";
 import ScreenEntrance from "../../components/ScreenEntrance";
@@ -91,6 +94,7 @@ export default function HomeScreen({ navigation, route }) {
   const [claiming, setClaiming] = useState(false);
   const [claimed, setClaimed] = useState(false);
   const [savingItemId, setSavingItemId] = useState(null);
+  const [savedItems, setSavedItems] = useState(new Set());
   const [hiddenIds, setHiddenIds] = useState([]);
 
   useEffect(() => {
@@ -108,6 +112,39 @@ export default function HomeScreen({ navigation, route }) {
   }, []);
 
   const flatListRef = useRef(null);
+
+  // Load the reports this user has bookmarked so the Save buttons start in the
+  // right state after a refresh or sign-in.
+  useEffect(() => {
+    let active = true;
+    const userId = user?.id;
+
+    (async () => {
+      await Promise.resolve();
+      if (!active) return;
+
+      if (!userId) {
+        setSavedItems(new Set());
+        return;
+      }
+
+      try {
+        const { data } = await supabase
+          .from("saved_reports")
+          .select("report_id")
+          .eq("user_id", userId);
+        if (active) {
+          setSavedItems(new Set((data || []).map((row) => row.report_id)));
+        }
+      } catch {
+        if (active) setSavedItems(new Set());
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [user?.id]);
 
   const handleClaim = useCallback(async (report) => {
     const target = report?.id ? report : selected;
@@ -146,27 +183,59 @@ export default function HomeScreen({ navigation, route }) {
 
   const handleSave = useCallback(async (itemId, nextSaved) => {
     if (!user) {
-      Alert.alert("Sign in required", "Please sign in to save items.");
+      notify("Sign in required", "Please sign in to save items.");
       return false;
     }
+    if (savingItemId === itemId) return false;
+
+    const updateSavedState = (isSaved) => {
+      setSavedItems((prev) => {
+        const next = new Set(prev);
+        if (isSaved) next.add(itemId); else next.delete(itemId);
+        return next;
+      });
+    };
+
+    // Optimistically reflect the tap, then roll back if the write fails.
     setSavingItemId(itemId);
+    updateSavedState(nextSaved);
     try {
-      if (nextSaved) {
-        await supabase.from("saved_items").insert({ user_id: user.id, report_id: itemId });
-      } else {
-        await supabase.from("saved_items").delete().eq("user_id", user.id).eq("report_id", itemId);
+      const { error } = nextSaved
+        ? await supabase.from("saved_reports").insert({ user_id: user.id, report_id: itemId })
+        : await supabase
+            .from("saved_reports")
+            .delete()
+            .eq("user_id", user.id)
+            .eq("report_id", itemId);
+
+      if (error) {
+        // The row may already exist if another screen saved it first.
+        if (nextSaved && /duplicate|unique/i.test(error.message)) return true;
+        throw error;
       }
       return true;
-    } catch {
+    } catch (error) {
+      updateSavedState(!nextSaved);
+      notify("Could not update saved items", error?.message || "Please try again.");
       return false;
     } finally {
       setSavingItemId(null);
     }
-  }, [user]);
+  }, [user, savingItemId]);
 
-  const handleShare = useCallback(() => {
-    // Share functionality can be added with expo-sharing
-    console.log("Share pressed");
+  const handleShare = useCallback(async (item) => {
+    try {
+      const result = await shareReport(item);
+      if (result === "copied") {
+        notify("Link copied", "This browser cannot open a share sheet, so the report link was copied instead.");
+      } else if (result === "unavailable") {
+        notify("Sharing unavailable", "This device cannot share right now. Please try again.");
+      }
+    } catch (error) {
+      if (error?.name !== "AbortError" && error?.message !== "User didn't complete the action") {
+        notify("Could not share", error?.message || "Please try again.");
+      }
+    }
   }, []);
 
   const handleDeleteReport = useCallback(
@@ -197,9 +266,9 @@ export default function HomeScreen({ navigation, route }) {
     });
   }, []);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (options) => {
     const rows = await queryReports(0);
-    setReports(rows);
+    setReports(await attachReporterAvatars(rows, options));
     setHasMore(rows.length === PAGE_SIZE);
   }, []);
 
@@ -208,9 +277,10 @@ export default function HomeScreen({ navigation, route }) {
     setLoadingMore(true);
     try {
       const rows = await queryReports(reports.length);
+      const withAvatars = await attachReporterAvatars(rows);
       setReports((current) => {
         const seen = new Set(current.map((row) => row.id));
-        return [...current, ...rows.filter((row) => !seen.has(row.id))];
+        return [...current, ...withAvatars.filter((row) => !seen.has(row.id))];
       });
       setHasMore(rows.length === PAGE_SIZE);
     } finally {
@@ -239,7 +309,7 @@ export default function HomeScreen({ navigation, route }) {
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await load();
+    await load({ force: true });
     setRefreshing(false);
   }, [load]);
 
@@ -320,13 +390,13 @@ export default function HomeScreen({ navigation, route }) {
         onShare={handleShare}
         claiming={claiming && selected?.id === item.id}
         saving={savingItemId === item.id}
-        saved={false}
+        saved={savedItems.has(item.id)}
         disabled={user?.id === item.reporter_id}
         onDelete={handleDeleteReport}
         onHide={handleHideReport}
       />
     </View>
-  ), [feedHeight, claiming, selected, handleClaim, handleSave, handleShare, handleDeleteReport, handleHideReport, user?.id]);
+  ), [feedHeight, claiming, selected, handleClaim, handleSave, handleShare, handleDeleteReport, handleHideReport, user?.id, savingItemId, savedItems]);
 
   const ListEmptyComponent = useCallback(() => (
     <View className="items-center rounded-2xl border border-dashed border-border bg-card p-6 py-12 mx-4 mt-4">

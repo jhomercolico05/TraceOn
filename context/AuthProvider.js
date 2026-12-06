@@ -337,6 +337,7 @@ export function AuthProvider({ children }) {
   const value = useMemo(
     () => ({
       session,
+      user: session?.user ?? null,
       profile,
       loading,
       recovery,
