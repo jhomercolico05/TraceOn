@@ -6,6 +6,7 @@ import {
   ImageBackground,
   TouchableOpacity,
   Animated,
+  Easing,
   useWindowDimensions,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -61,19 +62,18 @@ const FEATURES = [
   },
 ];
 
-/* Full-width illustrated scene: feature image centred inside a gradient panel. */
+/* Full-width illustrated scene: feature image fills a gradient panel that
+   grows to fill the available card space. */
 function SlideScene({ feature }) {
-  const imgSize = 160;
-
   return (
-    <View style={{ alignItems: "center", justifyContent: "center", flex: 1, minHeight: 180 }}>
+    <View style={{ flex: 1, minHeight: 160 }}>
       <LinearGradient
         colors={feature.scene}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={{
+          flex: 1,
           width: "100%",
-          height: 180,
           borderRadius: 24,
           overflow: "hidden",
           borderWidth: 1,
@@ -82,7 +82,11 @@ function SlideScene({ feature }) {
           justifyContent: "center",
         }}
       >
-        <Image source={feature.image} style={{ width: imgSize, height: imgSize, resizeMode: "contain" }} />
+        <Image
+          source={feature.image}
+          style={{ width: "100%", height: "100%" }}
+          resizeMode="contain"
+        />
       </LinearGradient>
     </View>
   );
@@ -95,9 +99,13 @@ const WelcomeScreen = ({ navigation }) => {
   const slideCount = FEATURES.length;
   const cardTop = height * (1 - CARD_RATIO); // card = 60% of the screen
   const cardHeight = height * CARD_RATIO;
+  const slideWidth = width - CARD_PADDING * 2; // width of one slide inside the card
 
   const fade = useRef(new Animated.Value(0)).current;
   const rise = useRef(new Animated.Value(18)).current;
+
+  // Horizontal track that holds all slides side by side; we slide it to switch.
+  const trackX = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     Animated.parallel([
@@ -106,8 +114,17 @@ const WelcomeScreen = ({ navigation }) => {
     ]).start();
   }, [fade, rise]);
 
+  // Slide the horizontal track so `index` becomes the visible slide.
   const goToSlide = (index) => {
-    setCurrentSlide(Math.max(0, Math.min(index, slideCount - 1)));
+    const target = Math.max(0, Math.min(index, slideCount - 1));
+    if (target === currentSlide) return;
+    setCurrentSlide(target);
+    Animated.timing(trackX, {
+      toValue: -target * slideWidth,
+      duration: 340,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false,
+    }).start();
   };
 
   const handleNext = () => {
@@ -273,10 +290,17 @@ const WelcomeScreen = ({ navigation }) => {
           </View>
 
           {/* Slide — show the current feature only (dots/Next/Back switch it) */}
-          <View style={{ flex: 1, marginTop: 12 }}>
-            {FEATURES.map((feature, idx) =>
-              idx === currentSlide ? (
-                <View key={feature.title} style={{ flex: 1 }}>
+          <View style={{ flex: 1, marginTop: 12, overflow: "hidden" }}>
+            <Animated.View
+              style={{
+                flexDirection: "row",
+                width: slideWidth * slideCount,
+                height: "100%",
+                transform: [{ translateX: trackX }],
+              }}
+            >
+              {FEATURES.map((feature) => (
+                <View key={feature.title} style={{ width: slideWidth, height: "100%" }}>
                   <SlideScene feature={feature} />
                   <View style={{ paddingTop: 12 }}>
                     <View style={{ flexDirection: "row", alignItems: "center" }}>
@@ -299,8 +323,8 @@ const WelcomeScreen = ({ navigation }) => {
                     </Text>
                   </View>
                 </View>
-              ) : null
-            )}
+              ))}
+            </Animated.View>
           </View>
 
           {/* Dots */}
