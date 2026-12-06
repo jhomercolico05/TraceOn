@@ -10,6 +10,7 @@ import {
   TextInput,
   Pressable,
   View,
+  Share,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -89,8 +90,30 @@ export default function HomeScreen({ navigation, route }) {
   const [claiming, setClaiming] = useState(false);
   const [claimed, setClaimed] = useState(false);
   const [savingItemId, setSavingItemId] = useState(null);
+  const [savedItems, setSavedItems] = useState(new Set());
 
   const flatListRef = useRef(null);
+
+  // Fetch saved items for current user
+  const loadSavedItems = useCallback(async () => {
+    if (!user) {
+      setSavedItems(new Set());
+      return;
+    }
+    try {
+      const { data } = await supabase
+        .from("saved_items")
+        .select("report_id")
+        .eq("user_id", user.id);
+      setSavedItems(new Set((data || []).map(d => d.report_id)));
+    } catch {
+      setSavedItems(new Set());
+    }
+  }, [user]);
+
+  useEffect(() => {
+    loadSavedItems();
+  }, [loadSavedItems, user?.id]);
 
   const handleClaim = useCallback(async (report) => {
     const target = report?.id ? report : selected;
@@ -139,6 +162,12 @@ export default function HomeScreen({ navigation, route }) {
       } else {
         await supabase.from("saved_items").delete().eq("user_id", user.id).eq("report_id", itemId);
       }
+      // Optimistic update
+      setSavedItems(prev => {
+        const next = new Set(prev);
+        if (nextSaved) next.add(itemId); else next.delete(itemId);
+        return next;
+      });
       return true;
     } catch {
       return false;
@@ -147,9 +176,86 @@ export default function HomeScreen({ navigation, route }) {
     }
   }, [user]);
 
-  const handleShare = useCallback(() => {
-    // Share functionality can be added with expo-sharing
-    console.log("Share pressed");
+  const handleShare = useCallback(async (item) => {
+    try {
+      const shareUrl = `${window.location?.origin || 'https://traceon.app'}/report/${item.id}`;
+      const message = `${item.type === 'found' ? 'Found' : 'Lost'}: ${item.title}\n${item.description || ''}\n\nView on TraceOn: ${shareUrl}`;
+      
+      const result = await Share.share({
+        message,
+        url: shareUrl,
+        title: item.title,
+      });
+    } catch (e) {
+      if (e?.message !== "User didn't complete the action") {
+        console.warn('Share failed:', e);
+      }
+    }
+  }, []);
+
+  const handleEdit = useCallback((item) => {
+    // Navigate to Report screen with edit mode
+    navigation?.navigate("Report", { editItem: item });
+  }, [navigation]);
+
+  const handleDelete = useCallback(async (item) => {
+    setClaimed(false);
+    setSelected(null);
+    try {
+      // Delete associated photo if exists
+      if (item.photo_url) {
+        const path = item.photo_url.split('/report-photos/')[1];
+        if (path) {
+          await supabase.storage.from('report-photos').remove([path]);
+        }
+      }
+      // Delete the report
+      const { error } = await supabase.from("reports").delete().eq("id", item.id);
+      if (error) throw error;
+      
+      // Remove from local state
+      setReports(prev => prev.filter(r => r.id !== item.id));
+      Alert.alert("Deleted", "Your post has been removed.");
+    } catch (e) {
+      Alert.alert("Could not delete", e?.message || "Please try again");
+    }
+  }, []);
+
+  const handleMarkReturned = useCallback(async (item) => {
+    setClaimed(false);
+    setSelected(null);
+    try {
+      // Update report status to returned
+      const { error } = await supabase
+        .from("reports")
+        .update({ status: "returned" })
+        .eq("id", item.id);
+      if (error) throw error;
+
+      // Close any pending claims
+      await supabase
+        .from("claims")
+        .update({ status: "returned", resolved_at: new Date().toISOString() })
+        .eq("report_id", item.id)
+        .in("status", ["pending", "matched", "claimed"]);
+
+      // Update local state
+      setReports(prev => prev.map(r => 
+        r.id === item.id ? { ...r, status: "returned", type: "returned" } : r
+      ));
+      Alert.alert("Marked as returned", "The item has been returned to its owner.");
+    } catch (e) {
+      Alert.alert("Could not update", e?.message || "Please try again");
+    }
+  }, []);
+
+  const handlePressProfile = useCallback((item) => {
+    // For now, show an alert - in future, navigate to other-user profile
+    Alert.alert(
+      item.user_name || "Anonymous",
+      "Viewing other user profiles is coming soon.",
+      [{ text: "OK" }]
+    );
   }, []);
 
   const load = useCallback(async () => {
@@ -271,14 +377,18 @@ export default function HomeScreen({ navigation, route }) {
         }}
         onClaim={() => handleClaim(item)}
         onSave={(next) => handleSave(item.id, next)}
-        onShare={handleShare}
+        onShare={(item) => handleShare(item)}
+        onEdit={handleEdit}
+        onDelete={handleDelete}
+        onMarkReturned={handleMarkReturned}
+        onPressProfile={handlePressProfile}
         claiming={claiming && selected?.id === item.id}
         saving={savingItemId === item.id}
-        saved={false}
+        saved={savedItems.has(item.id)}
         disabled={user?.id === item.reporter_id}
       />
     </View>
-  ), [feedHeight, claiming, selected, handleClaim, handleSave, handleShare, user?.id]);
+  ), [feedHeight, claiming, selected, handleClaim, handleSave, handleShare, handleEdit, handleDelete, handleMarkReturned, handlePressProfile, user?.id, savingItemId, savedItems]);
 
   const ListEmptyComponent = useCallback(() => (
     <View className="items-center rounded-2xl border border-dashed border-border bg-card p-6 py-12 mx-4 mt-4">

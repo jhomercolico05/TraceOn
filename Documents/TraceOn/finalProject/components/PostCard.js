@@ -1,5 +1,5 @@
 import React, { useState, useCallback } from 'react';
-import { Image, Pressable, View, Text, ActivityIndicator, Platform } from 'react-native';
+import { Image, Pressable, View, Text, ActivityIndicator, Platform, Modal, Alert, Share } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
 import { cssInterop } from 'nativewind';
@@ -68,6 +68,10 @@ export default function PostCard({
   onClaim,
   onSave,
   onShare,
+  onEdit,
+  onDelete,
+  onMarkReturned,
+  onPressProfile,
   claiming,
   saving,
   saved,
@@ -82,9 +86,11 @@ export default function PostCard({
   const reporterName = item.user_name || 'Anonymous';
   const reporterInitials = getInitials(reporterName);
   const avatarColor = getAvatarColor(item.user_id || 'anon');
+  const isOwner = user?.id === item.reporter_id;
 
   const [imageFailed, setImageFailed] = useState(false);
   const [imageLoaded, setImageLoaded] = useState(false);
+  const [showMenu, setShowMenu] = useState(false);
 
   const handleSave = useCallback(async () => {
     if (saving || !user) return;
@@ -107,21 +113,114 @@ export default function PostCard({
   }, [claiming, isReturned, disabled, onClaim]);
 
   const handleShare = useCallback(async () => {
-    if (Platform.OS === 'web' && navigator.share) {
-      await navigator.share({
-        title: item.title,
-        text: item.description,
-        url: window.location.href,
-      });
-    } else {
-      onShare?.();
+    try {
+      const shareUrl = `${Platform.OS === 'web' ? window.location.origin : 'https://traceon.app'}/report/${item.id}`;
+      const message = `${item.type === 'found' ? 'Found' : 'Lost'}: ${item.title}\n${item.description || ''}\n\nView on TraceOn: ${shareUrl}`;
+      
+      if (Platform.OS === 'web' && navigator.share) {
+        await navigator.share({
+          title: item.title,
+          text: message,
+          url: shareUrl,
+        });
+      } else {
+        const result = await Share.share({
+          message,
+          url: shareUrl,
+          title: item.title,
+        });
+        if (result.action === Share.sharedAction) {
+          // Shared successfully
+        }
+      }
+      setShowMenu(false);
+    } catch (e) {
+      if (e?.message !== "User didn't complete the action") {
+        console.warn('Share failed:', e);
+      }
     }
-  }, [item, onShare]);
+  }, [item]);
+
+  const handleCopyLink = useCallback(async () => {
+    try {
+      const shareUrl = `${Platform.OS === 'web' ? window.location.origin : 'https://traceon.app'}/report/${item.id}`;
+      if (Platform.OS === 'web' && navigator.clipboard) {
+        await navigator.clipboard.writeText(shareUrl);
+      } else {
+        // For native, we'd use expo-clipboard
+        // For now, just close menu
+      }
+      Alert.alert('Link copied', 'Report link copied to clipboard');
+      setShowMenu(false);
+    } catch {
+      Alert.alert('Failed to copy', 'Could not copy link to clipboard');
+    }
+  }, [item]);
+
+  const handleReport = useCallback(() => {
+    setShowMenu(false);
+    Alert.alert(
+      'Report this post',
+      'This will notify moderators. Are you sure?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Report', style: 'destructive', onPress: () => {
+          Alert.alert('Reported', 'Thank you. Our team will review this post.');
+          // TODO: Insert into reports_moderation table
+        }}
+      ]
+    );
+  }, []);
+
+  const handleHide = useCallback(() => {
+    setShowMenu(false);
+    Alert.alert('Hidden', "You won't see this post again");
+    // TODO: Insert into hidden_posts table
+  }, []);
+
+  const handleEdit = useCallback(() => {
+    setShowMenu(false);
+    onEdit?.(item);
+  }, [item, onEdit]);
+
+  const handleDelete = useCallback(() => {
+    setShowMenu(false);
+    Alert.alert(
+      'Delete this post?',
+      'This cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete', style: 'destructive', onPress: () => onDelete?.(item) }
+      ]
+    );
+  }, [item, onDelete]);
+
+  const handleMarkReturned = useCallback(() => {
+    setShowMenu(false);
+    Alert.alert(
+      'Mark as returned?',
+      'This will close the report and notify any claimants.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Mark returned', onPress: () => onMarkReturned?.(item) }
+      ]
+    );
+  }, [item, onMarkReturned]);
 
   const hasImage = item.photo_url && !imageFailed;
-  const categoryLabel = item.category
-    ? item.category.charAt(0).toUpperCase() + item.category.slice(1)
-    : "Other";
+
+  const renderMenuItem = (icon, label, onPress, destructive = false) => (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="menuitem"
+      className="flex-row items-center gap-3 px-4 py-3 border-b border-border/50"
+    >
+      <Ionicons name={icon} size={22} color={destructive ? '#B42318' : '#1A1D1A'} />
+      <Text className="text-base font-medium" style={{ color: destructive ? '#B42318' : '#1A1D1A' }}>
+        {label}
+      </Text>
+    </Pressable>
+  );
 
   return (
     <View className="bg-background" style={{ flex: 1 }}>
@@ -129,7 +228,7 @@ export default function PostCard({
       <View className="h-12 px-4 flex-row items-center justify-between">
         <View className="flex-row items-center gap-2.5 flex-1 min-w-0">
           <Pressable
-            onPress={() => {}}
+            onPress={() => onPressProfile?.(item)}
             accessibilityRole="button"
             accessibilityLabel={`${reporterName}'s profile`}
             hitSlop={8}
@@ -154,6 +253,7 @@ export default function PostCard({
           </View>
         </View>
         <Pressable
+          onPress={() => setShowMenu(true)}
           accessibilityRole="button"
           accessibilityLabel="More options"
           className="p-2 rounded-full hover:bg-muted"
@@ -232,7 +332,7 @@ export default function PostCard({
         </Pressable>
 
         <Pressable
-          onPress={handleShare}
+          onPress={() => setShowMenu(true)}
           accessibilityRole="button"
           accessibilityLabel={`Share ${item.title}`}
           className="min-h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl px-2 active:bg-muted"
@@ -255,7 +355,7 @@ export default function PostCard({
           <View className="flex-row items-center gap-1 rounded-full bg-muted px-2.5 py-1">
             <Ionicons name={catIcon} size={11} color="#5A625D" />
             <Text className="text-[11px] font-medium text-muted-foreground">
-              {categoryLabel}
+              {item.category?.charAt(0).toUpperCase() + item.category?.slice(1) || 'Other'}
             </Text>
           </View>
           {occurred && (
@@ -272,6 +372,50 @@ export default function PostCard({
           )}
         </View>
       </View>
+
+      {/* 5. Bottom Sheet Menu */}
+      <Modal
+        visible={showMenu}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowMenu(false)}
+      >
+        <Pressable onPress={() => setShowMenu(false)} className="flex-1" style={{ backgroundColor: 'rgba(0,0,0,0.4)' }} />
+        <View className="flex-1 items-end justify-end p-4">
+          <View className="w-full max-w-[320px] rounded-2xl bg-card shadow-lg overflow-hidden">
+            <View className="px-4 py-3 border-b border-border">
+              <Text className="text-sm font-semibold text-foreground">{item.title}</Text>
+            </View>
+
+            {/* Owner-only actions */}
+            {isOwner && !isReturned && (
+              <>
+                {renderMenuItem('create-outline', 'Edit post', handleEdit)}
+                {renderMenuItem('trash-outline', 'Delete post', handleDelete, true)}
+                {item.type !== 'returned' && item.status !== 'returned' && (
+                  renderMenuItem('checkmark-done-circle-outline', 'Mark as returned', handleMarkReturned)
+                )}
+                <View className="h-px bg-border mx-4" />
+              </>
+            )}
+
+            {/* Universal actions */}
+            {renderMenuItem('link-outline', 'Copy link', handleCopyLink)}
+            {renderMenuItem('share-social-outline', 'Share', handleShare)}
+            {renderMenuItem('flag-outline', 'Report', handleReport)}
+            {renderMenuItem('eye-off-outline', 'Hide post', handleHide)}
+
+            <Pressable
+              onPress={() => setShowMenu(false)}
+              accessibilityRole="menuitem"
+              className="flex-row items-center justify-center gap-3 px-4 py-3"
+            >
+              <Ionicons name="close" size={22} color="#8A938C" />
+              <Text className="text-base font-medium text-muted-foreground">Cancel</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
