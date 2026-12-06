@@ -1,6 +1,6 @@
 import "./global.css";
-import React, { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import React, { useEffect, useRef, useState } from "react";
+import { Animated, Easing, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
 import { AuthProvider, useAuth } from "./context/AuthProvider";
@@ -14,6 +14,7 @@ import ClaimsScreen from "./pages/main/ClaimsScreen";
 import ProfileScreen from "./pages/main/ProfileScreen";
 import MapScreen from "./pages/MapScreen";
 import BottomTabs from "./components/BottomTabs";
+import AppSplash from "./components/AppSplash";
 
 function Placeholder({ name, navigation }) {
   return (
@@ -44,22 +45,37 @@ const SCREENS = {
 // Tabs visible once signed in.
 const TABS = ["Home", "Map", "Report", "Claims", "Profile"];
 
-function Splash() {
-  return (
-    <View className="flex-1 items-center justify-center bg-cream">
-      <Text className="text-[26px] font-semibold text-primary-dark">
-        Trace<Text className="text-primary">On</Text>
-      </Text>
-      <ActivityIndicator className="mt-4" color="#14614A" />
-    </View>
-  );
-}
-
 function Shell() {
   const { session, loading } = useAuth();
   const signedIn = Boolean(session);
 
   const [stack, setStack] = useState([{ name: "Welcome", params: null }]);
+
+  // Launch splash: show for a short minimum time (and while auth resolves),
+  // then fade it out to reveal the app.
+  const [minElapsed, setMinElapsed] = useState(false);
+  const [splashVisible, setSplashVisible] = useState(true);
+  const splashOpacity = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    const t = setTimeout(() => setMinElapsed(true), 1900);
+    return () => clearTimeout(t);
+  }, []);
+
+  const splashShouldShow = !minElapsed || loading;
+
+  useEffect(() => {
+    if (splashShouldShow) return;
+    Animated.timing(splashOpacity, {
+      toValue: 0,
+      duration: 420,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false,
+    }).start(({ finished }) => {
+      if (finished) setSplashVisible(false);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [splashShouldShow]);
 
   // Signing in opens the app; signing out drops back to Welcome.
   useEffect(() => {
@@ -99,8 +115,6 @@ function Shell() {
     });
   }
 
-  if (loading) return <Splash />;
-
   return (
     <View className="flex-1">
       {Screen ? (
@@ -110,6 +124,14 @@ function Shell() {
       )}
       {signedIn && TABS.includes(current) && (
         <BottomTabs current={current} onNavigate={openTab} />
+      )}
+      {splashVisible && (
+        <Animated.View
+          style={[StyleSheet.absoluteFill, { opacity: splashOpacity }]}
+          pointerEvents={splashShouldShow ? "auto" : "none"}
+        >
+          <AppSplash />
+        </Animated.View>
       )}
     </View>
   );
