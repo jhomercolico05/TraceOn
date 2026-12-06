@@ -15,6 +15,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 
 import { useAuth } from "../../context/AuthProvider";
+import ScreenEntrance from "../../components/ScreenEntrance";
 
 const COURSES = [
   "BS Information Technology",
@@ -139,24 +140,26 @@ export default function RegisterScreen({ navigation }) {
   if (needsConfirmation) {
     return (
       <SafeAreaView className="flex-1 bg-background">
-        <View className="flex-1 items-center justify-center px-6">
-          <View className="h-16 w-16 items-center justify-center rounded-full bg-primary/10">
-            <Ionicons name="mail-open-outline" size={32} color="#14614A" />
+        <ScreenEntrance>
+          <View className="flex-1 items-center justify-center px-6">
+            <View className="h-16 w-16 items-center justify-center rounded-full bg-primary/10">
+              <Ionicons name="mail-open-outline" size={32} color="#14614A" />
+            </View>
+            <Text className="mt-4 text-[22px] font-bold text-foreground">
+              Check your email
+            </Text>
+            <Text className="mt-2 text-center text-[13px] leading-5 text-muted-foreground">
+              We sent a confirmation link to {email.trim()}. Open it, then sign
+              in with your password.
+            </Text>
+            <Pressable
+              onPress={() => navigation?.navigate("Login")}
+              className="mt-6 h-12 w-full items-center justify-center rounded-2xl bg-primary"
+            >
+              <Text className="font-semibold text-white">Go to sign in</Text>
+            </Pressable>
           </View>
-          <Text className="mt-4 text-[22px] font-bold text-foreground">
-            Check your email
-          </Text>
-          <Text className="mt-2 text-center text-[13px] leading-5 text-muted-foreground">
-            We sent a confirmation link to {email.trim()}. Open it, then sign in
-            with your password.
-          </Text>
-          <Pressable
-            onPress={() => navigation?.navigate("Login")}
-            className="mt-6 h-12 w-full items-center justify-center rounded-2xl bg-primary"
-          >
-            <Text className="font-semibold text-white">Go to sign in</Text>
-          </Pressable>
-        </View>
+        </ScreenEntrance>
       </SafeAreaView>
     );
   }
@@ -164,12 +167,13 @@ export default function RegisterScreen({ navigation }) {
   return (
     <SafeAreaView className="flex-1 bg-background">
       <StatusBar barStyle="dark-content" />
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        className="flex-1"
-      >
-        <ScrollView
-          contentContainerClassName="px-4 pb-8"
+      <ScreenEntrance>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+          className="flex-1"
+        >
+          <ScrollView
+            contentContainerClassName="px-4 pb-8"
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
@@ -356,8 +360,9 @@ export default function RegisterScreen({ navigation }) {
           <Text className="mt-3 text-[11px] text-muted-foreground">
             Accounts are limited to @cvsu.edu.ph email addresses.
           </Text>
-        </ScrollView>
-      </KeyboardAvoidingView>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </ScreenEntrance>
 
       <Modal
         visible={courseOpen}

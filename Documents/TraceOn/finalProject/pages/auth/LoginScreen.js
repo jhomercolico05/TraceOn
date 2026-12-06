@@ -15,6 +15,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 
 import { useAuth } from "../../context/AuthProvider";
+import ScreenEntrance from "../../components/ScreenEntrance";
 
 export default function LoginScreen({ navigation }) {
   const { signIn } = useAuth();
@@ -50,11 +51,12 @@ export default function LoginScreen({ navigation }) {
   return (
     <SafeAreaView className="flex-1 bg-background">
       <StatusBar barStyle="dark-content" />
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        className="flex-1"
-      >
-        <ScrollView
+      <ScreenEntrance>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+          className="flex-1"
+        >
+          <ScrollView
           contentContainerClassName="px-4 pb-8"
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
@@ -205,8 +207,9 @@ export default function LoginScreen({ navigation }) {
               (RA 10173).
             </Text>
           </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </ScreenEntrance>
     </SafeAreaView>
   );
 }

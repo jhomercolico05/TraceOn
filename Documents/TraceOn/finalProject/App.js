@@ -55,6 +55,7 @@ function Shell() {
   // then fade it out to reveal the app.
   const [minElapsed, setMinElapsed] = useState(false);
   const [splashVisible, setSplashVisible] = useState(true);
+  const [appMounted, setAppMounted] = useState(false);
   const splashOpacity = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
@@ -66,6 +67,9 @@ function Shell() {
 
   useEffect(() => {
     if (splashShouldShow) return;
+    // Mount the app as the splash begins to fade so the first screen's
+    // entrance animation plays during the reveal.
+    setAppMounted(true);
     Animated.timing(splashOpacity, {
       toValue: 0,
       duration: 420,
@@ -117,13 +121,17 @@ function Shell() {
 
   return (
     <View className="flex-1">
-      {Screen ? (
-        <Screen navigation={navigation} route={currentEntry} />
-      ) : (
-        <Placeholder name={current} navigation={navigation} />
-      )}
-      {signedIn && TABS.includes(current) && (
-        <BottomTabs current={current} onNavigate={openTab} />
+      {appMounted && (
+        <>
+          {Screen ? (
+            <Screen navigation={navigation} route={currentEntry} />
+          ) : (
+            <Placeholder name={current} navigation={navigation} />
+          )}
+          {signedIn && TABS.includes(current) && (
+            <BottomTabs current={current} onNavigate={openTab} />
+          )}
+        </>
       )}
       {splashVisible && (
         <Animated.View

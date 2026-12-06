@@ -17,6 +17,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useAuth } from "../../context/AuthProvider";
 import { supabase } from "../../lib/supabase";
 import ItemDetailModal from "../../components/ItemDetailModal";
+import ScreenEntrance from "../../components/ScreenEntrance";
 
 const FILTERS = ["All", "Lost", "Found", "Returned"];
 
@@ -241,6 +242,7 @@ export default function HomeScreen({ navigation, route }) {
 
   return (
     <SafeAreaView className="flex-1 bg-background">
+      <ScreenEntrance duration={650} distance={22}>
       <ScrollView
         className="px-4"
         showsVerticalScrollIndicator={false}
@@ -489,6 +491,7 @@ export default function HomeScreen({ navigation, route }) {
           ) : null}
         </View>
       </ScrollView>
+      </ScreenEntrance>
 
       <ItemDetailModal
         item={selected}
