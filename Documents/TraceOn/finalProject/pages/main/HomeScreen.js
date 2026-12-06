@@ -5,6 +5,7 @@ import {
   FlatList,
   Image,
   RefreshControl,
+  ScrollView,
   Text,
   TextInput,
   Pressable,
