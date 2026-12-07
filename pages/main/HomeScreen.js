@@ -276,18 +276,55 @@ export default function HomeScreen({ navigation, route }) {
 
   const handleDeleteReport = useCallback(
     async (item) => {
-      if (!user) return;
-      const { error } = await supabase
+      const currentUserId = user?.id;
+      if (!currentUserId) {
+        Alert.alert("Sign in required", "Please sign in to delete your post.");
+        throw new Error("not signed in");
+      }
+
+      // `.select()` makes Supabase return the deleted rows. Without it a delete
+      // silently "succeeds" even when RLS removed nothing, which made posts
+      // vanish then reappear after a refresh.
+      const { data, error } = await supabase
         .from("reports")
         .delete()
         .eq("id", item.id)
-        .eq("reporter_id", user.id);
+        .eq("reporter_id", currentUserId)
+        .select("id");
       if (error) {
         Alert.alert("Could not delete post", error.message);
         throw error;
       }
+      if (!data || data.length === 0) {
+        Alert.alert(
+          "Could not delete post",
+          "Only the person who posted this can delete it. Refresh and try again.",
+        );
+        throw new Error("No rows were deleted");
+      }
+
+      // Best-effort cleanup of the uploaded photo so the bucket does not grow.
+      const photoUrl = item.photo_url || item.photoUrl;
+      const marker = "/report-photos/";
+      if (typeof photoUrl === "string" && photoUrl.includes(marker)) {
+        const path = photoUrl.split(marker)[1]?.split("?")[0];
+        if (path) {
+          try {
+            await supabase.storage.from("report-photos").remove([path]);
+          } catch {
+            // The row is already gone; an orphaned file is not worth failing on.
+          }
+        }
+      }
+
       setReports((current) => current.filter((row) => row.id !== item.id));
       setSelected((current) => (current?.id === item.id ? null : current));
+      setClaimStatuses((current) => {
+        if (!(item.id in current)) return current;
+        const next = { ...current };
+        delete next[item.id];
+        return next;
+      });
     },
     [user],
   );

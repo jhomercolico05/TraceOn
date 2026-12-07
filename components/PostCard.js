@@ -240,17 +240,19 @@ export default function PostCard({
             style={{ elevation: 14, shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 14, shadowOffset: { width: 0, height: 6 } }}
           >
             {/* Owner-only actions */}
-            {isOwnPost && !isReturned && !confirmingDelete ? (
+            {isOwnPost && !confirmingDelete ? (
               <>
-                <Pressable
-                  onPress={handleEdit}
-                  accessibilityRole="button"
-                  accessibilityLabel="Edit post"
-                  className="flex-row items-center gap-2.5 px-4 py-3.5 active:bg-muted"
-                >
-                  <Ionicons name="create-outline" size={17} color="#14614A" />
-                  <Text className="text-sm font-semibold text-foreground">Edit post</Text>
-                </Pressable>
+                {!isReturned ? (
+                  <Pressable
+                    onPress={handleEdit}
+                    accessibilityRole="button"
+                    accessibilityLabel="Edit post"
+                    className="flex-row items-center gap-2.5 px-4 py-3.5 active:bg-muted"
+                  >
+                    <Ionicons name="create-outline" size={17} color="#14614A" />
+                    <Text className="text-sm font-semibold text-foreground">Edit post</Text>
+                  </Pressable>
+                ) : null}
                 <Pressable
                   onPress={() => setConfirmingDelete(true)}
                   accessibilityRole="button"
