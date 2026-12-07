@@ -52,12 +52,16 @@ function normalize(row) {
 const PAGE_SIZE = 12;
 const HIDDEN_KEY = "traceon:hidden-reports";
 
+// Active listings only: an item that was claimed/approved or handed back is
+// done, so it must not keep showing up as available on the wall.
+const WALL_STATUSES = ["open", "matched", "claimed", "returned"];
+
 async function queryReports(from) {
   const to = from + PAGE_SIZE - 1;
   const withCategory = await supabase
     .from("reports")
     .select("*, categories(label)")
-    .neq("status", "closed")
+    .in("status", WALL_STATUSES)
     .order("created_at", { ascending: false })
     .range(from, to);
 
@@ -66,7 +70,7 @@ async function queryReports(from) {
         await supabase
           .from("reports")
           .select("*")
-          .neq("status", "closed")
+          .in("status", WALL_STATUSES)
           .order("created_at", { ascending: false })
           .range(from, to)
       ).data
@@ -405,11 +409,16 @@ export default function HomeScreen({ navigation, route }) {
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
+    // Claimed/returned reports are finished. They disappear from the live wall
+    // and map; the Returned tab is the only place that still lists them.
+    const isResolved = (r) => r.status === "claimed" || r.status === "returned";
     return reports.filter((r) => {
       if (hiddenIds.includes(String(r.id))) return false;
       const matchesFilter =
-        filter === "All" ||
-        (filter === "Returned" ? r.status === "returned" : r.type === filter.toLowerCase());
+        filter === "Returned"
+          ? isResolved(r)
+          : !isResolved(r) &&
+            (filter === "All" || r.type === filter.toLowerCase());
       const matchesQuery =
         !q ||
         r.title.toLowerCase().includes(q) ||

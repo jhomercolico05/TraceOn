@@ -89,10 +89,13 @@ export default function MapScreen({ navigation }) {
 
   const loadReports = useCallback(async () => {
     setError('')
+    // The map is for items still up for grabs: once a claim is approved or the
+    // item is handed back, its pin goes away.
+    const ACTIVE = ['open', 'matched']
     const { data, error: queryError } = await supabase
       .from('reports')
       .select('*, categories(label)')
-      .neq('status', 'closed')
+      .in('status', ACTIVE)
       .order('created_at', { ascending: false })
 
     if (queryError) {
@@ -100,7 +103,7 @@ export default function MapScreen({ navigation }) {
       const fallback = await supabase
         .from('reports')
         .select('*')
-        .neq('status', 'closed')
+        .in('status', ACTIVE)
         .order('created_at', { ascending: false })
 
       if (fallback.error) {
