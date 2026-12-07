@@ -39,7 +39,7 @@ begin
               and status = 'pending'
          ) then 'matched'
          else 'open'
-       end
+       end::public.report_status
      where id = old.report_id
        and status in ('open', 'matched', 'claimed');
     return old;
@@ -77,7 +77,7 @@ begin
               and status = 'pending'
          ) then 'matched'
          else 'open'
-       end
+       end::public.report_status
      where id = new.report_id
        and status in ('open', 'matched', 'claimed');
   end if;
