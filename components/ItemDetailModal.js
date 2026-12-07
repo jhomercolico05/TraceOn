@@ -89,21 +89,21 @@ export default function ItemDetailModal({
   onClaim,
   claiming = false,
   claimed = false,
-  isClaimed = false,
+  claimStatus,
 }) {
   const { session } = useAuth()
   const [imageFailed, setImageFailed] = useState(false)
   const [lastItemId, setLastItemId] = useState(item?.id)
   const [saved, setSaved] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [userClaimed, setUserClaimed] = useState(false)
+  const [userClaimStatus, setUserClaimStatus] = useState(null)
 
   // Reset the failed-image flag when the shown report changes.
   if (item?.id !== lastItemId) {
     setLastItemId(item?.id)
     setImageFailed(false)
     setSaved(false)
-    setUserClaimed(false)
+    setUserClaimStatus(null)
   }
 
   const userId = session?.user?.id
@@ -126,14 +126,14 @@ export default function ItemDetailModal({
         .eq('report_id', itemId),
       supabase
         .from('claims')
-        .select('report_id')
+        .select('report_id, status')
         .eq('claimant_id', userId)
         .eq('report_id', itemId)
         .neq('status', 'rejected'),
     ]).then(([{ data: savedData }, { data: claimsData }]) => {
       if (active) {
         setSaved(Boolean(savedData?.length))
-        setUserClaimed(Boolean(claimsData?.length))
+        setUserClaimStatus(claimsData?.[0]?.status || null)
       }
     })
 
@@ -168,6 +168,16 @@ export default function ItemDetailModal({
   const type = TYPE_STYLE[item.type] || TYPE_STYLE.lost
   const photo = item.photo_url || item.photoUrl || null
   const showPhoto = Boolean(photo) && !imageFailed
+
+  // A claim is pending until the report owner approves it; only then is it
+  // shown as claimed.
+  const effectiveClaimStatus =
+    claimStatus ||
+    userClaimStatus ||
+    (claimed ? 'pending' : null)
+  const claimApproved =
+    effectiveClaimStatus === 'approved' || effectiveClaimStatus === 'completed'
+  const hasClaim = Boolean(effectiveClaimStatus)
 
   return (
     <Modal
@@ -342,12 +352,26 @@ export default function ItemDetailModal({
                   </View>
                 </View>
 
-                {/* Claim button - hide if already claimed by this user or reported as claimed */}
-                {(isClaimed || userClaimed || claimed) ? (
-                  <View className="mt-[18px] h-[50px] flex-row items-center justify-center gap-2 rounded-2xl bg-primary/10">
-                    <Ionicons name="checkmark-circle" size={17} color="#14614A" />
-                    <Text className="text-sm font-bold text-primary">
-                      Claim sent — waiting for review
+                {/* Claim button - pending until the owner approves */}
+                {hasClaim ? (
+                  <View
+                    className={`mt-[18px] h-[50px] flex-row items-center justify-center gap-2 rounded-2xl ${
+                      claimApproved ? 'bg-primary/10' : 'bg-amber-500/10'
+                    }`}
+                  >
+                    <Ionicons
+                      name={claimApproved ? 'checkmark-circle' : 'time-outline'}
+                      size={17}
+                      color={claimApproved ? '#14614A' : '#B45309'}
+                    />
+                    <Text
+                      className={`text-sm font-bold ${
+                        claimApproved ? 'text-primary' : 'text-amber-700'
+                      }`}
+                    >
+                      {claimApproved
+                        ? 'Claim approved'
+                        : 'Claim sent — waiting for review'}
                     </Text>
                   </View>
                 ) : (

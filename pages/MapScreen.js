@@ -60,25 +60,30 @@ export default function MapScreen({ navigation }) {
   const [error, setError] = useState('')
   const [claiming, setClaiming] = useState(false)
   const [claimed, setClaimed] = useState(false)
-  const [claimedItems, setClaimedItems] = useState(new Set())
+  // report_id -> claim status ('pending' | 'approved' | 'completed')
+  const [claimStatuses, setClaimStatuses] = useState({})
 
   // Load claimed items for current user
   useEffect(() => {
     const userId = session?.user?.id
     if (!userId) {
-      setClaimedItems(new Set())
+      setClaimStatuses({})
       return
     }
 
     let active = true
     supabase
       .from('claims')
-      .select('report_id')
+      .select('report_id, status')
       .eq('claimant_id', userId)
       .neq('status', 'rejected')
       .then(({ data }) => {
         if (active) {
-          setClaimedItems(new Set((data || []).map((row) => row.report_id)))
+          setClaimStatuses(
+            Object.fromEntries(
+              (data || []).map((row) => [row.report_id, row.status || 'pending']),
+            ),
+          )
         }
       })
 
@@ -168,14 +173,15 @@ export default function MapScreen({ navigation }) {
     if (claimError) {
       if (/duplicate|unique/i.test(claimError.message)) {
         setClaimed(true)
+        setClaimStatuses((prev) => ({ ...prev, [selected.id]: prev[selected.id] || 'pending' }))
         return
       }
       Alert.alert('Could not send claim', claimError.message)
       return
     }
     setClaimed(true)
-    // Optimistically add to claimed items set so UI updates immediately
-    setClaimedItems(prev => new Set(prev).add(selected.id))
+    // Claims stay pending until the report owner approves them.
+    setClaimStatuses((prev) => ({ ...prev, [selected.id]: 'pending' }))
   }
 
   const handleSelect = useCallback(
@@ -571,7 +577,7 @@ export default function MapScreen({ navigation }) {
         onClaim={handleClaim}
         claiming={claiming}
         claimed={claimed}
-        isClaimed={selected ? claimedItems.has(selected.id) : false}
+        claimStatus={selected ? claimStatuses[selected.id] : undefined}
       />
     </SafeAreaView>
   )

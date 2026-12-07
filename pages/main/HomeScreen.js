@@ -97,7 +97,8 @@ export default function HomeScreen({ navigation, route }) {
   const [savingItemId, setSavingItemId] = useState(null);
   const [savedItems, setSavedItems] = useState(new Set());
   const [hiddenIds, setHiddenIds] = useState([]);
-  const [claimedItems, setClaimedItems] = useState(new Set());
+  // report_id -> claim status ('pending' | 'approved' | 'completed')
+  const [claimStatuses, setClaimStatuses] = useState({});
 
   useEffect(() => {
     let active = true;
@@ -129,7 +130,7 @@ export default function HomeScreen({ navigation, route }) {
 
       if (!userId) {
         setSavedItems(new Set());
-        setClaimedItems(new Set());
+        setClaimStatuses({});
         return;
       }
 
@@ -141,19 +142,23 @@ export default function HomeScreen({ navigation, route }) {
             .eq("user_id", userId),
           supabase
             .from("claims")
-            .select("report_id")
+            .select("report_id, status")
             .eq("claimant_id", userId)
             .neq("status", "rejected"),
         ]);
 
         if (active) {
           setSavedItems(new Set((savedData || []).map((row) => row.report_id)));
-          setClaimedItems(new Set((claimsData || []).map((row) => row.report_id)));
+          setClaimStatuses(
+            Object.fromEntries(
+              (claimsData || []).map((row) => [row.report_id, row.status || "pending"]),
+            ),
+          );
         }
       } catch {
         if (active) {
           setSavedItems(new Set());
-          setClaimedItems(new Set());
+          setClaimStatuses({});
         }
       }
     })();
@@ -200,15 +205,16 @@ export default function HomeScreen({ navigation, route }) {
 
     if (error) {
       if (/duplicate|unique/i.test(error.message)) {
-        setClaimed(true);
+        // Already claimed — keep it pending until the owner reviews it.
+        setClaimStatuses((prev) => ({ ...prev, [target.id]: prev[target.id] || "pending" }));
         return;
       }
       Alert.alert("Could not send claim", error.message);
       return;
     }
     setClaimed(true);
-    // Optimistically add to claimed items set so UI updates immediately
-    setClaimedItems(prev => new Set(prev).add(target.id));
+    // Claims start pending; the poster must approve before it counts as claimed.
+    setClaimStatuses((prev) => ({ ...prev, [target.id]: "pending" }));
   }, [claiming, selected]);
 
   const handleSave = useCallback(async (itemId, nextSaved) => {
@@ -445,10 +451,10 @@ export default function HomeScreen({ navigation, route }) {
         disabled={user?.id === item.reporter_id}
         onDelete={handleDeleteReport}
         onHide={handleHideReport}
-        isClaimed={claimedItems.has(item.id)}
+        claimStatus={claimStatuses[item.id]}
       />
     </View>
-  ), [feedHeight, claiming, claimingId, handleClaim, handleSave, handleShare, handleEdit, handleReport, handleDeleteReport, handleHideReport, user?.id, savingItemId, savedItems, claimedItems]);
+  ), [feedHeight, claiming, claimingId, handleClaim, handleSave, handleShare, handleEdit, handleReport, handleDeleteReport, handleHideReport, user?.id, savingItemId, savedItems, claimStatuses]);
 
   const ListEmptyComponent = useCallback(() => (
     <View className="items-center rounded-2xl border border-dashed border-border bg-card p-6 py-12 mx-4 mt-4">
@@ -615,7 +621,7 @@ export default function HomeScreen({ navigation, route }) {
         onClaim={handleClaim}
         claiming={claiming}
         claimed={claimed}
-        isClaimed={selected ? claimedItems.has(selected.id) : false}
+        claimStatus={selected ? claimStatuses[selected.id] : undefined}
       />
     </SafeAreaView>
   );

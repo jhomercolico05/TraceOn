@@ -76,7 +76,7 @@ export default function PostCard({
   disabled,
   onDelete,
   onHide,
-  isClaimed,
+  claimStatus,
 }) {
   const { user, profile } = useAuth();
   const type = TYPE_STYLE[item.type] || TYPE_STYLE.lost;
@@ -85,7 +85,9 @@ export default function PostCard({
   const occurred = formatOccurred(item.occurred_at);
   const ownerId = item.reporter_id || item.user_id;
   const isOwnPost = Boolean(user?.id && ownerId && user.id === ownerId);
-  const isClaimedLocal = isClaimed || (item.claimed === true);
+  const isClaimedLocal = claimStatus === 'approved' || claimStatus === 'completed' || item.claimed === true;
+  const isClaimPending = claimStatus === 'pending';
+  const hasClaim = isClaimedLocal || isClaimPending;
   // Use the reporter's denormalized avatar. Only fall back to the signed-in
   // user's own photo for their own posts so other people never show the
   // viewer's picture.
@@ -153,9 +155,9 @@ export default function PostCard({
   }, [saving, saved, onSave]);
 
   const handleClaim = useCallback(() => {
-    if (claiming || isReturned || disabled || isClaimedLocal) return;
+    if (claiming || isReturned || disabled || hasClaim) return;
     onClaim?.();
-  }, [claiming, isReturned, disabled, isClaimedLocal, onClaim]);
+  }, [claiming, isReturned, disabled, hasClaim, onClaim]);
 
   const handleShare = useCallback(async () => {
     closeMenu();
@@ -391,7 +393,7 @@ export default function PostCard({
 
       {/* 3. Action Bar (Claim, Save, Share) */}
       <View className="flex-row items-center px-3">
-        {!isClaimedLocal ? (
+        {!hasClaim ? (
           <Pressable
             onPress={handleClaim}
             disabled={claiming || isReturned || disabled}
@@ -406,6 +408,11 @@ export default function PostCard({
             )}
             <Text className="text-xs font-semibold text-foreground">{claimActionLabel}</Text>
           </Pressable>
+        ) : isClaimPending ? (
+          <View className="min-h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl px-2 bg-amber-500/10">
+            <Ionicons name="time-outline" size={18} color="#B45309" />
+            <Text className="text-xs font-semibold text-amber-700">Pending approval</Text>
+          </View>
         ) : (
           <View className="min-h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl px-2 bg-primary/10">
             <Ionicons name="checkmark-circle" size={18} color="#14614A" />
