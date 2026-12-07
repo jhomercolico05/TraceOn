@@ -1,5 +1,5 @@
 import React, { useState, useCallback } from 'react';
-import { Image, Pressable, View, Text, ActivityIndicator, StyleSheet, Alert, Share } from 'react-native';
+import { Image, Pressable, View, Text, ActivityIndicator, StyleSheet, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
 import { cssInterop } from 'nativewind';
@@ -76,17 +76,27 @@ export default function PostCard({
   disabled,
   onDelete,
   onHide,
+  claimStatus,
   isClaimed,
 }) {
   const { user, profile } = useAuth();
   const type = TYPE_STYLE[item.type] || TYPE_STYLE.lost;
-  const isReturned = item.status === 'returned' || item.type === 'returned';
   const catIcon = CATEGORY_ICONS[item.category?.toLowerCase()] || 'cube';
   const occurred = formatOccurred(item.occurred_at);
   const ownerId = item.reporter_id || item.user_id;
   const isOwnPost = Boolean(user?.id && ownerId && user.id === ownerId);
   const isReturned = item.status === 'returned' || item.type === 'returned';
-  const isClaimedLocal = isClaimed || (item.claimed === true);
+  // A claim is only "Claimed" after the finder approves it. Until then it is
+  // "Pending" so the community wall matches what the database says.
+  const resolvedClaimStatus =
+    claimStatus || (isClaimed ? 'approved' : null) || (item.claimed ? 'approved' : null);
+  const isPendingClaim = resolvedClaimStatus === 'pending';
+  // A report the finder already approved (or handed back) is closed to new
+  // claims even for viewers who never claimed it themselves.
+  const reportClosed =
+    item.status === 'claimed' || item.status === 'returned' || item.type === 'returned';
+  const isClaimedLocal =
+    resolvedClaimStatus === 'approved' || resolvedClaimStatus === 'completed' || reportClosed;
   // Use the reporter's denormalized avatar. Only fall back to the signed-in
   // user's own photo for their own posts so other people never show the
   // viewer's picture.
@@ -135,7 +145,7 @@ export default function PostCard({
   const handleReport = useCallback(() => {
     closeMenu();
     onReport?.(item);
-  }, [onReport, item, closeMenu]);
+  }, [item, onReport, closeMenu]);
 
   const handleCopyLink = useCallback(async () => {
     closeMenu();
@@ -145,7 +155,7 @@ export default function PostCard({
     } catch {
       Alert.alert('Failed to copy', 'Could not copy link to clipboard');
     }
-  }, [item]);
+  }, [item, closeMenu]);
 
   const handleSave = useCallback(() => {
     if (saving) return;
@@ -153,9 +163,9 @@ export default function PostCard({
   }, [saving, saved, onSave]);
 
   const handleClaim = useCallback(() => {
-    if (claiming || isReturned || disabled || isClaimedLocal) return;
+    if (claiming || isReturned || disabled || isClaimedLocal || isPendingClaim) return;
     onClaim?.();
-  }, [claiming, isReturned, disabled, isClaimedLocal, onClaim]);
+  }, [claiming, isReturned, disabled, isClaimedLocal, isPendingClaim, onClaim]);
 
   const handleShare = useCallback(async () => {
     closeMenu();
@@ -168,7 +178,7 @@ export default function PostCard({
     } catch {
       // Without a parent handler there is nowhere to surface the error.
     }
-  }, [item, onShare]);
+  }, [item, onShare, closeMenu]);
 
   const hasImage = item.photo_url && !imageFailed;
   const categoryLabel = item.category
@@ -387,7 +397,17 @@ export default function PostCard({
 
       {/* 3. Action Bar (Claim, Save, Share) */}
       <View className="flex-row items-center px-3">
-        {!isClaimedLocal ? (
+        {isPendingClaim ? (
+          <View className="min-h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl px-2 bg-[#FDF3E3]">
+            <Ionicons name="time-outline" size={18} color="#B45309" />
+            <Text className="text-xs font-semibold text-[#B45309]">Pending</Text>
+          </View>
+        ) : isClaimedLocal ? (
+          <View className="min-h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl px-2 bg-primary/10">
+            <Ionicons name="checkmark-circle" size={18} color="#14614A" />
+            <Text className="text-xs font-semibold text-primary">Claimed</Text>
+          </View>
+        ) : (
           <Pressable
             onPress={handleClaim}
             disabled={claiming || isReturned || disabled}
@@ -402,11 +422,6 @@ export default function PostCard({
             )}
             <Text className="text-xs font-semibold text-foreground">{claimActionLabel}</Text>
           </Pressable>
-        ) : (
-          <View className="min-h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl px-2 bg-primary/10">
-            <Ionicons name="checkmark-circle" size={18} color="#14614A" />
-            <Text className="text-xs font-semibold text-primary">Claimed</Text>
-          </View>
         )}
 
         <Pressable

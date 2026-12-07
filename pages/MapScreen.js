@@ -16,6 +16,7 @@ import CampusMap from '../components/CampusMap'
 import ItemDetailModal from '../components/ItemDetailModal'
 import { BUILDINGS, CAMPUS } from '../data/campusMap'
 import { supabase } from '../lib/supabase'
+import { fetchMyClaimStatus, sendClaim } from '../lib/claims'
 import { useAuth } from '../context/AuthProvider'
 
 const COLORS = {
@@ -59,28 +60,27 @@ export default function MapScreen({ navigation }) {
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState('')
   const [claiming, setClaiming] = useState(false)
-  const [claimed, setClaimed] = useState(false)
-  const [claimedItems, setClaimedItems] = useState(new Set())
+  // report_id -> 'pending' | 'approved'
+  const [claimStatusMap, setClaimStatusMap] = useState(new Map())
 
-  // Load claimed items for current user
+  // Load active claim statuses for the current user so a pending claim reads as
+  // Pending and only an approved one reads as Claimed.
   useEffect(() => {
-    const userId = session?.user?.id
-    if (!userId) {
-      setClaimedItems(new Set())
-      return
-    }
-
     let active = true
-    supabase
-      .from('claims')
-      .select('report_id')
-      .eq('claimant_id', userId)
-      .neq('status', 'rejected')
-      .then(({ data }) => {
-        if (active) {
-          setClaimedItems(new Set((data || []).map((row) => row.report_id)))
-        }
-      })
+    const userId = session?.user?.id
+
+    ;(async () => {
+      await Promise.resolve()
+      if (!active) return
+
+      if (!userId) {
+        setClaimStatusMap(new Map())
+        return
+      }
+
+      const map = await fetchMyClaimStatus(userId)
+      if (active) setClaimStatusMap(map)
+    })()
 
     return () => {
       active = false
@@ -131,9 +131,17 @@ export default function MapScreen({ navigation }) {
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true)
-    await loadReports()
-    setRefreshing(false)
-  }, [loadReports])
+    try {
+      await loadReports()
+      const userId = session?.user?.id
+      if (userId) {
+        const map = await fetchMyClaimStatus(userId)
+        setClaimStatusMap(map)
+      }
+    } finally {
+      setRefreshing(false)
+    }
+  }, [loadReports, session?.user?.id])
 
   const pins = reports.filter(
     (item) => filter === 'All' || item.type === filter.toLowerCase(),
@@ -158,24 +166,27 @@ export default function MapScreen({ navigation }) {
     }
 
     setClaiming(true)
-    const { error: claimError } = await supabase.from('claims').insert({
-      report_id: selected.id,
-      claimant_id: user.id,
-      message: `Hi! I believe "${selected.title}" is mine.`,
-    })
-    setClaiming(false)
+    const message =
+      selected.type === 'lost'
+        ? `Hi! I found "${selected.title}".`
+        : `Hi! I believe "${selected.title}" is mine.`
 
-    if (claimError) {
-      if (/duplicate|unique/i.test(claimError.message)) {
-        setClaimed(true)
-        return
-      }
+    try {
+      const result = await sendClaim({
+        reportId: selected.id,
+        userId: user.id,
+        message,
+      })
+      setClaimStatusMap((prev) => {
+        const next = new Map(prev)
+        next.set(selected.id, result.status || 'pending')
+        return next
+      })
+    } catch (claimError) {
       Alert.alert('Could not send claim', claimError.message)
-      return
+    } finally {
+      setClaiming(false)
     }
-    setClaimed(true)
-    // Optimistically add to claimed items set so UI updates immediately
-    setClaimedItems(prev => new Set(prev).add(selected.id))
   }
 
   const handleSelect = useCallback(
@@ -186,7 +197,6 @@ export default function MapScreen({ navigation }) {
         setPinCoords(null)
         return
       }
-      setClaimed(false)
       if (coords) {
         setPinCoords(coords)
       }
@@ -566,12 +576,10 @@ export default function MapScreen({ navigation }) {
         onClose={() => {
           setSelectedId(null)
           setShowFullDetail(false)
-          setClaimed(false)
         }}
         onClaim={handleClaim}
         claiming={claiming}
-        claimed={claimed}
-        isClaimed={selected ? claimedItems.has(selected.id) : false}
+        claimStatus={selected ? claimStatusMap.get(selected.id) || null : null}
       />
     </SafeAreaView>
   )

@@ -69,10 +69,16 @@ export default function ClaimsScreen() {
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    load().finally(() => {
-      if (active) setLoading(false);
-    });
+
+    (async () => {
+      await Promise.resolve();
+      if (!active) return;
+      setLoading(true);
+      await load().finally(() => {
+        if (active) setLoading(false);
+      });
+    })();
+
     return () => {
       active = false;
     };
@@ -117,25 +123,31 @@ export default function ClaimsScreen() {
     }
 
     if (nextStatus === "rejected") {
-      const { count } = await supabase
+      // Recompute from the remaining claims: another approved claim keeps it
+      // claimed, any other pending claim keeps it matched, otherwise it goes
+      // back to open so people can claim it again.
+      const { data: active } = await supabase
         .from("claims")
-        .select("id", { count: "exact", head: true })
+        .select("status")
         .eq("report_id", reportId)
-        .in("status", ["approved", "completed"]);
+        .in("status", ["approved", "completed", "pending"]);
 
-      if (!count) {
-        const { count: pending } = await supabase
-          .from("claims")
-          .select("id", { count: "exact", head: true })
-          .eq("report_id", reportId)
-          .eq("status", "pending");
+      const rows = active || [];
+      const hasApproved = rows.some(
+        (row) => row.status === "approved" || row.status === "completed",
+      );
+      const hasPending = rows.some((row) => row.status === "pending");
+      const nextReportStatus = hasApproved
+        ? "claimed"
+        : hasPending
+          ? "matched"
+          : "open";
 
-        await supabase
-          .from("reports")
-          .update({ status: pending ? "matched" : "open" })
-          .eq("id", reportId)
-          .eq("status", "claimed");
-      }
+      await supabase
+        .from("reports")
+        .update({ status: nextReportStatus })
+        .eq("id", reportId)
+        .in("status", ["open", "matched", "claimed"]);
     }
   }
 
@@ -396,9 +408,9 @@ export default function ClaimsScreen() {
               Withdraw this claim?
             </Text>
             <Text className="mt-1.5 text-[13px] leading-5 text-muted-foreground">
-              This removes your claim on "
-              {withdrawing?.reports?.title || "this item"}". You can send a new
-              claim later while the report is still open.
+              This removes your claim on &#8220;{withdrawing?.reports?.title || "this item"}
+              &#8221;. You can send a new claim later while the report is still
+              open.
             </Text>
 
             {withdrawError ? (

@@ -20,6 +20,7 @@ import { supabase } from "../../lib/supabase";
 import { attachReporterAvatars } from "../../lib/avatars";
 import { notify } from "../../lib/notify";
 import { shareReport } from "../../lib/shareReport";
+import { fetchMyClaimStatus, sendClaim } from "../../lib/claims";
 import ItemDetailModal from "../../components/ItemDetailModal";
 import PostCard from "../../components/PostCard";
 import ScreenEntrance from "../../components/ScreenEntrance";
@@ -93,11 +94,12 @@ export default function HomeScreen({ navigation, route }) {
   const [selected, setSelected] = useState(null);
   const [claiming, setClaiming] = useState(false);
   const [claimingId, setClaimingId] = useState(null);
-  const [claimed, setClaimed] = useState(false);
   const [savingItemId, setSavingItemId] = useState(null);
   const [savedItems, setSavedItems] = useState(new Set());
   const [hiddenIds, setHiddenIds] = useState([]);
-  const [claimedItems, setClaimedItems] = useState(new Set());
+  // report_id -> 'pending' | 'approved'. Kept in sync with the DB so the feed
+  // can show Pending before approval and Claimed only after it.
+  const [claimStatusMap, setClaimStatusMap] = useState(new Map());
 
   useEffect(() => {
     let active = true;
@@ -115,10 +117,8 @@ export default function HomeScreen({ navigation, route }) {
 
   const flatListRef = useRef(null);
 
-  // Load the reports this user has bookmarked so the Save buttons start in the
-  // right state after a refresh or sign-in.
-  // Load the reports this user has bookmarked so the Save buttons start in the
-  // right state after a refresh or sign-in.
+  // Load the reports this user has bookmarked and their active claim statuses
+  // so the Save/Claim buttons start in the right state after a refresh.
   useEffect(() => {
     let active = true;
     const userId = user?.id;
@@ -129,31 +129,27 @@ export default function HomeScreen({ navigation, route }) {
 
       if (!userId) {
         setSavedItems(new Set());
-        setClaimedItems(new Set());
+        setClaimStatusMap(new Map());
         return;
       }
 
       try {
-        const [{ data: savedData }, { data: claimsData }] = await Promise.all([
+        const [{ data: savedData }, statusMap] = await Promise.all([
           supabase
             .from("saved_reports")
             .select("report_id")
             .eq("user_id", userId),
-          supabase
-            .from("claims")
-            .select("report_id")
-            .eq("claimant_id", userId)
-            .neq("status", "rejected"),
+          fetchMyClaimStatus(userId),
         ]);
 
         if (active) {
           setSavedItems(new Set((savedData || []).map((row) => row.report_id)));
-          setClaimedItems(new Set((claimsData || []).map((row) => row.report_id)));
+          setClaimStatusMap(statusMap);
         }
       } catch {
         if (active) {
           setSavedItems(new Set());
-          setClaimedItems(new Set());
+          setClaimStatusMap(new Map());
         }
       }
     })();
@@ -184,25 +180,25 @@ export default function HomeScreen({ navigation, route }) {
       target.type === "lost"
         ? `Hi! I found "${target.title}".`
         : `Hi! I believe "${target.title}" is mine.`;
-    const { error } = await supabase.from("claims").insert({
-      report_id: target.id,
-      claimant_id: currentUser.id,
-      message: claimMessage,
-    });
-    setClaiming(false);
-    setClaimingId(null);
 
-    if (error) {
-      if (/duplicate|unique/i.test(error.message)) {
-        setClaimed(true);
-        return;
-      }
+    try {
+      const result = await sendClaim({
+        reportId: target.id,
+        userId: currentUser.id,
+        message: claimMessage,
+      });
+      // 'pending' until the owner approves; only then does it read 'approved'.
+      setClaimStatusMap((prev) => {
+        const next = new Map(prev);
+        next.set(target.id, result.status || "pending");
+        return next;
+      });
+    } catch (error) {
       Alert.alert("Could not send claim", error.message);
-      return;
+    } finally {
+      setClaiming(false);
+      setClaimingId(null);
     }
-    setClaimed(true);
-    // Optimistically add to claimed items set so UI updates immediately
-    setClaimedItems(prev => new Set(prev).add(target.id));
   }, [claiming, selected]);
 
   const handleSave = useCallback(async (itemId, nextSaved) => {
@@ -352,24 +348,36 @@ export default function HomeScreen({ navigation, route }) {
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await load({ force: true });
-    setRefreshing(false);
-  }, [load]);
+    try {
+      await load({ force: true });
+      // Claim statuses change when a finder approves or declines, so refresh
+      // them too instead of only reloading the reports.
+      if (user?.id) {
+        const statusMap = await fetchMyClaimStatus(user.id);
+        setClaimStatusMap(statusMap);
+      }
+    } finally {
+      setRefreshing(false);
+    }
+  }, [load, user?.id]);
 
   const focusReportId = route?.params?.reportId;
   useEffect(() => {
     if (!focusReportId) return;
 
-    const found = reports.find((item) => item.id === focusReportId);
-    if (found) {
-      setClaimed(false);
-      setSelected(found);
-      navigation?.setParams?.(null);
-      return;
-    }
-
     let active = true;
+
     (async () => {
+      await Promise.resolve();
+      if (!active) return;
+
+      const found = reports.find((item) => item.id === focusReportId);
+      if (found) {
+        setSelected(found);
+        navigation?.setParams?.(null);
+        return;
+      }
+
       const withCategory = await supabase
         .from("reports")
         .select("*, categories(label)")
@@ -381,7 +389,6 @@ export default function HomeScreen({ navigation, route }) {
         : withCategory.data;
 
       if (active && row) {
-        setClaimed(false);
         setSelected(normalize(row));
       }
       if (active) navigation?.setParams?.(null);
@@ -425,7 +432,6 @@ export default function HomeScreen({ navigation, route }) {
       <PostCard
         item={item}
         onPressImage={() => {
-          setClaimed(false);
           setSelected(item);
         }}
         onClaim={() => handleClaim(item)}
@@ -439,12 +445,12 @@ export default function HomeScreen({ navigation, route }) {
         disabled={user?.id === item.reporter_id}
         onDelete={handleDeleteReport}
         onHide={handleHideReport}
-        isClaimed={claimedItems.has(item.id)}
+        claimStatus={claimStatusMap.get(item.id) || null}
       />
     </View>
-  ), [feedHeight, claiming, claimingId, handleClaim, handleSave, handleShare, handleEdit, handleReport, handleDeleteReport, handleHideReport, user?.id, savingItemId, savedItems, claimedItems]);
+  ), [feedHeight, claiming, claimingId, handleClaim, handleSave, handleShare, handleEdit, handleReport, handleDeleteReport, handleHideReport, user?.id, savingItemId, savedItems, claimStatusMap]);
 
-  const ListEmptyComponent = useCallback(() => (
+  const renderEmptyState = useCallback(() => (
     <View className="items-center rounded-2xl border border-dashed border-border bg-card p-6 py-12 mx-4 mt-4">
       <View className="h-12 w-12 items-center justify-center rounded-full bg-muted">
         <Ionicons name="file-tray-outline" size={24} color="#8A938C" />
@@ -562,7 +568,7 @@ export default function HomeScreen({ navigation, route }) {
                 <ActivityIndicator color="#14614A" />
               </View>
             ) : visible.length === 0 ? (
-              <ListEmptyComponent />
+              renderEmptyState()
             ) : feedHeight > 0 ? (
               <FlatList
                 ref={flatListRef}
@@ -604,12 +610,10 @@ export default function HomeScreen({ navigation, route }) {
         visible={Boolean(selected)}
         onClose={() => {
           setSelected(null);
-          setClaimed(false);
         }}
         onClaim={handleClaim}
         claiming={claiming}
-        claimed={claimed}
-        isClaimed={selected ? claimedItems.has(selected.id) : false}
+        claimStatus={selected ? claimStatusMap.get(selected.id) || null : null}
       />
     </SafeAreaView>
   );

@@ -88,6 +88,7 @@ export default function ItemDetailModal({
   onClose,
   onClaim,
   claiming = false,
+  claimStatus = null,
   claimed = false,
   isClaimed = false,
 }) {
@@ -96,18 +97,29 @@ export default function ItemDetailModal({
   const [lastItemId, setLastItemId] = useState(item?.id)
   const [saved, setSaved] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [userClaimed, setUserClaimed] = useState(false)
+  const [userClaimStatus, setUserClaimStatus] = useState(null)
 
   // Reset the failed-image flag when the shown report changes.
   if (item?.id !== lastItemId) {
     setLastItemId(item?.id)
     setImageFailed(false)
     setSaved(false)
-    setUserClaimed(false)
+    setUserClaimStatus(null)
   }
 
   const userId = session?.user?.id
   const itemId = item?.id
+
+  // A parent-provided status (optimistic update) wins; otherwise fall back to
+  // what the database says. `rejected` claims are ignored so a declined item
+  // can be claimed again. A report already approved or handed back is closed
+  // to new claims for everyone.
+  const reportClosed =
+    item?.status === 'claimed' || item?.status === 'returned';
+  const resolvedClaimStatus =
+    claimStatus ||
+    userClaimStatus ||
+    (isClaimed || claimed || reportClosed ? 'approved' : null)
 
   useEffect(() => {
     let active = true
@@ -117,7 +129,6 @@ export default function ItemDetailModal({
       }
     }
 
-    // Check both saved and claimed state
     Promise.all([
       supabase
         .from('saved_reports')
@@ -126,14 +137,15 @@ export default function ItemDetailModal({
         .eq('report_id', itemId),
       supabase
         .from('claims')
-        .select('report_id')
+        .select('status')
         .eq('claimant_id', userId)
         .eq('report_id', itemId)
-        .neq('status', 'rejected'),
-    ]).then(([{ data: savedData }, { data: claimsData }]) => {
+        .neq('status', 'rejected')
+        .maybeSingle(),
+    ]).then(([{ data: savedData }, { data: claimData }]) => {
       if (active) {
         setSaved(Boolean(savedData?.length))
-        setUserClaimed(Boolean(claimsData?.length))
+        setUserClaimStatus(claimData?.status || null)
       }
     })
 
@@ -342,12 +354,19 @@ export default function ItemDetailModal({
                   </View>
                 </View>
 
-                {/* Claim button - hide if already claimed by this user or reported as claimed */}
-                {(isClaimed || userClaimed || claimed) ? (
+                {/* Claim state: Pending until the finder approves, then Claimed */}
+                {resolvedClaimStatus === 'pending' ? (
+                  <View className="mt-[18px] h-[50px] flex-row items-center justify-center gap-2 rounded-2xl bg-[#FDF3E3]">
+                    <Ionicons name="time-outline" size={17} color="#B45309" />
+                    <Text className="text-sm font-bold text-[#B45309]">
+                      Pending — waiting for approval
+                    </Text>
+                  </View>
+                ) : resolvedClaimStatus === 'approved' ? (
                   <View className="mt-[18px] h-[50px] flex-row items-center justify-center gap-2 rounded-2xl bg-primary/10">
                     <Ionicons name="checkmark-circle" size={17} color="#14614A" />
                     <Text className="text-sm font-bold text-primary">
-                      Claim sent — waiting for review
+                      Claimed — approved
                     </Text>
                   </View>
                 ) : (
