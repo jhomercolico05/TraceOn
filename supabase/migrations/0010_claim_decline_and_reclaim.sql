@@ -49,6 +49,16 @@ begin
     return new;
   end if;
 
+  -- A declined claim was re-opened by its claimant: show the item as matched
+  -- again so the owner knows somebody is still asking for it.
+  if new.status = 'pending' then
+    update public.reports
+       set status = 'matched'
+     where id = new.report_id
+       and status = 'open';
+    return new;
+  end if;
+
   if new.status = 'approved' then
     update public.reports
        set status = 'claimed'
@@ -94,9 +104,26 @@ create trigger claims_sync_report
 -- ---------------------------------------------------------------- re-claim
 -- Let a student flip their own rejected claim back to pending so they can try
 -- again after the finder declines. The unique constraint stays intact because
--- we reuse the same row rather than inserting a new one.
+-- we reuse the same row rather than inserting a new one. The report must still
+-- be claimable, so an item somebody else already got cannot be re-opened.
 drop policy if exists claims_update_own_rejected on public.claims;
 create policy claims_update_own_rejected on public.claims
   for update to authenticated
-  using (claimant_id = auth.uid() and status = 'rejected')
-  with check (claimant_id = auth.uid() and status = 'pending');
+  using (
+    claimant_id = auth.uid()
+    and status = 'rejected'
+    and exists (
+      select 1 from public.reports r
+      where r.id = report_id
+        and r.status in ('open', 'matched')
+    )
+  )
+  with check (
+    claimant_id = auth.uid()
+    and status = 'pending'
+    and exists (
+      select 1 from public.reports r
+      where r.id = report_id
+        and r.status in ('open', 'matched')
+    )
+  );
