@@ -92,6 +92,7 @@ export default function HomeScreen({ navigation, route }) {
   const [filter, setFilter] = useState("All");
   const [selected, setSelected] = useState(null);
   const [claiming, setClaiming] = useState(false);
+  const [claimingId, setClaimingId] = useState(null);
   const [claimed, setClaimed] = useState(false);
   const [savingItemId, setSavingItemId] = useState(null);
   const [savedItems, setSavedItems] = useState(new Set());
@@ -165,7 +166,6 @@ export default function HomeScreen({ navigation, route }) {
   const handleClaim = useCallback(async (report) => {
     const target = report?.id ? report : selected;
     if (!target || claiming) return;
-    setSelected(target);
 
     const { data: { user: currentUser } } = await supabase.auth.getUser();
 
@@ -179,12 +179,18 @@ export default function HomeScreen({ navigation, route }) {
     }
 
     setClaiming(true);
+    setClaimingId(target.id);
+    const claimMessage =
+      target.type === "lost"
+        ? `Hi! I found "${target.title}".`
+        : `Hi! I believe "${target.title}" is mine.`;
     const { error } = await supabase.from("claims").insert({
       report_id: target.id,
       claimant_id: currentUser.id,
-      message: `Hi! I believe "${target.title}" is mine.`,
+      message: claimMessage,
     });
     setClaiming(false);
+    setClaimingId(null);
 
     if (error) {
       if (/duplicate|unique/i.test(error.message)) {
@@ -427,7 +433,7 @@ export default function HomeScreen({ navigation, route }) {
         onShare={handleShare}
         onEdit={handleEdit}
         onReport={handleReport}
-        claiming={claiming && selected?.id === item.id}
+        claiming={claiming && claimingId === item.id}
         saving={savingItemId === item.id}
         saved={savedItems.has(item.id)}
         disabled={user?.id === item.reporter_id}
@@ -436,7 +442,7 @@ export default function HomeScreen({ navigation, route }) {
         isClaimed={claimedItems.has(item.id)}
       />
     </View>
-  ), [feedHeight, claiming, selected, handleClaim, handleSave, handleShare, handleEdit, handleReport, handleDeleteReport, handleHideReport, user?.id, savingItemId, savedItems, claimedItems]);
+  ), [feedHeight, claiming, claimingId, handleClaim, handleSave, handleShare, handleEdit, handleReport, handleDeleteReport, handleHideReport, user?.id, savingItemId, savedItems, claimedItems]);
 
   const ListEmptyComponent = useCallback(() => (
     <View className="items-center rounded-2xl border border-dashed border-border bg-card p-6 py-12 mx-4 mt-4">

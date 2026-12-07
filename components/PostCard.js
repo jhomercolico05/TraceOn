@@ -10,9 +10,9 @@ import { shareReport, copyReportLink } from '../lib/shareReport';
 cssInterop(BlurView, { className: 'style' });
 
 const TYPE_STYLE = {
-  lost: { label: 'LOST', badge: 'bg-destructive/10', text: 'text-destructive', color: '#B42318', icon: 'alert-circle' },
-  found: { label: 'FOUND', badge: 'bg-primary/10', text: 'text-primary', color: '#14614A', icon: 'checkmark-circle' },
-  returned: { label: 'RETURNED', badge: 'bg-muted', text: 'text-muted-foreground', color: '#8A938C', icon: 'checkmark-done-circle' },
+  lost: { label: 'LOST', badge: 'bg-destructive', text: 'text-white', color: '#FFFFFF', icon: 'alert-circle' },
+  found: { label: 'FOUND', badge: 'bg-primary', text: 'text-white', color: '#FFFFFF', icon: 'checkmark-circle' },
+  returned: { label: 'RETURNED', badge: 'bg-foreground/70', text: 'text-white', color: '#FFFFFF', icon: 'checkmark-done-circle' },
 };
 
 const CATEGORY_ICONS = {
@@ -174,6 +174,9 @@ export default function PostCard({
   const categoryLabel = item.category
     ? item.category.charAt(0).toUpperCase() + item.category.slice(1)
     : "Other";
+  // A found item is claimed ("Claim"); a lost item is found by the viewer
+  // ("I found this"). Keeps the community wall wording clear.
+  const claimActionLabel = item.type === 'lost' ? 'I found this' : 'Claim';
 
   return (
     <View className="bg-background" style={{ flex: 1 }}>
@@ -372,9 +375,12 @@ export default function PostCard({
 
         {/* Type badge overlay */}
         <View className="absolute left-3 top-3 z-10">
-          <View className={`flex-row items-center gap-1 rounded-full px-2.5 py-1 ${type.badge} backdrop-blur-md`}>
-            <Ionicons name={type.icon} size={11} color={type.color} />
-            <Text className={`text-[10px] font-extrabold tracking-wide ${type.text}`}>{type.label}</Text>
+          <View
+            className={`flex-row items-center gap-1.5 rounded-full px-3 py-1.5 ${type.badge}`}
+            style={{ elevation: 4, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 6, shadowOffset: { width: 0, height: 2 } }}
+          >
+            <Ionicons name={type.icon} size={13} color={type.color} />
+            <Text className={`text-[11px] font-extrabold tracking-wide ${type.text}`}>{type.label}</Text>
           </View>
         </View>
       </Pressable>
@@ -386,11 +392,15 @@ export default function PostCard({
             onPress={handleClaim}
             disabled={claiming || isReturned || disabled}
             accessibilityRole="button"
-            accessibilityLabel={`Claim ${item.title}`}
+            accessibilityLabel={`${claimActionLabel} ${item.title}`}
             className="min-h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl px-2 active:bg-muted"
           >
-            <Ionicons name="hand-right-outline" size={18} color="#4B554E" />
-            <Text className="text-xs font-semibold text-foreground">Claim</Text>
+            {claiming ? (
+              <ActivityIndicator size="small" color="#4B554E" />
+            ) : (
+              <Ionicons name="hand-right-outline" size={18} color="#4B554E" />
+            )}
+            <Text className="text-xs font-semibold text-foreground">{claimActionLabel}</Text>
           </Pressable>
         ) : (
           <View className="min-h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl px-2 bg-primary/10">
