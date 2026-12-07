@@ -60,6 +60,32 @@ export default function MapScreen({ navigation }) {
   const [error, setError] = useState('')
   const [claiming, setClaiming] = useState(false)
   const [claimed, setClaimed] = useState(false)
+  const [claimedItems, setClaimedItems] = useState(new Set())
+
+  // Load claimed items for current user
+  useEffect(() => {
+    const userId = session?.user?.id
+    if (!userId) {
+      setClaimedItems(new Set())
+      return
+    }
+
+    let active = true
+    supabase
+      .from('claims')
+      .select('report_id')
+      .eq('claimant_id', userId)
+      .neq('status', 'rejected')
+      .then(({ data }) => {
+        if (active) {
+          setClaimedItems(new Set((data || []).map((row) => row.report_id)))
+        }
+      })
+
+    return () => {
+      active = false
+    }
+  }, [session?.user?.id])
 
   const loadReports = useCallback(async () => {
     setError('')
@@ -148,6 +174,8 @@ export default function MapScreen({ navigation }) {
       return
     }
     setClaimed(true)
+    // Optimistically add to claimed items set so UI updates immediately
+    setClaimedItems(prev => new Set(prev).add(selected.id))
   }
 
   const handleSelect = useCallback(
@@ -543,6 +571,7 @@ export default function MapScreen({ navigation }) {
         onClaim={handleClaim}
         claiming={claiming}
         claimed={claimed}
+        isClaimed={selected ? claimedItems.has(selected.id) : false}
       />
     </SafeAreaView>
   )

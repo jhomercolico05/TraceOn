@@ -92,10 +92,12 @@ export default function HomeScreen({ navigation, route }) {
   const [filter, setFilter] = useState("All");
   const [selected, setSelected] = useState(null);
   const [claiming, setClaiming] = useState(false);
+  const [claimingId, setClaimingId] = useState(null);
   const [claimed, setClaimed] = useState(false);
   const [savingItemId, setSavingItemId] = useState(null);
   const [savedItems, setSavedItems] = useState(new Set());
   const [hiddenIds, setHiddenIds] = useState([]);
+  const [claimedItems, setClaimedItems] = useState(new Set());
 
   useEffect(() => {
     let active = true;
@@ -115,6 +117,8 @@ export default function HomeScreen({ navigation, route }) {
 
   // Load the reports this user has bookmarked so the Save buttons start in the
   // right state after a refresh or sign-in.
+  // Load the reports this user has bookmarked so the Save buttons start in the
+  // right state after a refresh or sign-in.
   useEffect(() => {
     let active = true;
     const userId = user?.id;
@@ -125,19 +129,32 @@ export default function HomeScreen({ navigation, route }) {
 
       if (!userId) {
         setSavedItems(new Set());
+        setClaimedItems(new Set());
         return;
       }
 
       try {
-        const { data } = await supabase
-          .from("saved_reports")
-          .select("report_id")
-          .eq("user_id", userId);
+        const [{ data: savedData }, { data: claimsData }] = await Promise.all([
+          supabase
+            .from("saved_reports")
+            .select("report_id")
+            .eq("user_id", userId),
+          supabase
+            .from("claims")
+            .select("report_id")
+            .eq("claimant_id", userId)
+            .neq("status", "rejected"),
+        ]);
+
         if (active) {
-          setSavedItems(new Set((data || []).map((row) => row.report_id)));
+          setSavedItems(new Set((savedData || []).map((row) => row.report_id)));
+          setClaimedItems(new Set((claimsData || []).map((row) => row.report_id)));
         }
       } catch {
-        if (active) setSavedItems(new Set());
+        if (active) {
+          setSavedItems(new Set());
+          setClaimedItems(new Set());
+        }
       }
     })();
 
@@ -149,7 +166,6 @@ export default function HomeScreen({ navigation, route }) {
   const handleClaim = useCallback(async (report) => {
     const target = report?.id ? report : selected;
     if (!target || claiming) return;
-    setSelected(target);
 
     const { data: { user: currentUser } } = await supabase.auth.getUser();
 
@@ -169,12 +185,18 @@ export default function HomeScreen({ navigation, route }) {
     }
 
     setClaiming(true);
+    setClaimingId(target.id);
+    const claimMessage =
+      target.type === "lost"
+        ? `Hi! I found "${target.title}".`
+        : `Hi! I believe "${target.title}" is mine.`;
     const { error } = await supabase.from("claims").insert({
       report_id: target.id,
       claimant_id: currentUser.id,
-      message: `Hi! I believe "${target.title}" is mine.`,
+      message: claimMessage,
     });
     setClaiming(false);
+    setClaimingId(null);
 
     if (error) {
       if (/duplicate|unique/i.test(error.message)) {
@@ -185,6 +207,8 @@ export default function HomeScreen({ navigation, route }) {
       return;
     }
     setClaimed(true);
+    // Optimistically add to claimed items set so UI updates immediately
+    setClaimedItems(prev => new Set(prev).add(target.id));
   }, [claiming, selected]);
 
   const handleSave = useCallback(async (itemId, nextSaved) => {
@@ -270,6 +294,25 @@ export default function HomeScreen({ navigation, route }) {
       AsyncStorage.setItem(HIDDEN_KEY, JSON.stringify(next)).catch(() => {});
       return next;
     });
+  }, []);
+
+  const handleEdit = useCallback((item) => {
+    // Navigate to Report screen with edit mode
+    navigation?.navigate("Report", { editItem: item });
+  }, [navigation]);
+
+  const handleReport = useCallback((item) => {
+    Alert.alert(
+      'Report this post',
+      'This will notify moderators. Are you sure?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Report', style: 'destructive', onPress: () => {
+          notify('Reported', 'Thank you. Our team will review this post.');
+          // TODO: Insert into moderation table
+        }}
+      ]
+    );
   }, []);
 
   const load = useCallback(async (options) => {
@@ -383,8 +426,31 @@ export default function HomeScreen({ navigation, route }) {
 
   const [feedHeight, setFeedHeight] = useState(0);
 
-  // ListEmptyComponent defined outside render to avoid creating component during render
-  const ListEmptyComponent = useMemo(() => (
+  const renderItem = useCallback(({ item }) => (
+    <View style={{ height: feedHeight }}>
+      <PostCard
+        item={item}
+        onPressImage={() => {
+          setClaimed(false);
+          setSelected(item);
+        }}
+        onClaim={() => handleClaim(item)}
+        onSave={(next) => handleSave(item.id, next)}
+        onShare={handleShare}
+        onEdit={handleEdit}
+        onReport={handleReport}
+        claiming={claiming && claimingId === item.id}
+        saving={savingItemId === item.id}
+        saved={savedItems.has(item.id)}
+        disabled={user?.id === item.reporter_id}
+        onDelete={handleDeleteReport}
+        onHide={handleHideReport}
+        isClaimed={claimedItems.has(item.id)}
+      />
+    </View>
+  ), [feedHeight, claiming, claimingId, handleClaim, handleSave, handleShare, handleEdit, handleReport, handleDeleteReport, handleHideReport, user?.id, savingItemId, savedItems, claimedItems]);
+
+  const ListEmptyComponent = useCallback(() => (
     <View className="items-center rounded-2xl border border-dashed border-border bg-card p-6 py-12 mx-4 mt-4">
       <View className="h-12 w-12 items-center justify-center rounded-full bg-muted">
         <Ionicons name="file-tray-outline" size={24} color="#8A938C" />
@@ -399,27 +465,6 @@ export default function HomeScreen({ navigation, route }) {
       </Text>
     </View>
   ), [reports.length]);
-
-  const renderItem = useCallback(({ item }) => (
-    <View style={{ height: feedHeight }}>
-      <PostCard
-        item={item}
-        onPressImage={() => {
-          setClaimed(false);
-          setSelected(item);
-        }}
-        onClaim={handleClaim}
-        onSave={(next) => handleSave(item.id, next)}
-        onShare={handleShare}
-        claiming={claiming && selected?.id === item.id}
-        saving={savingItemId === item.id}
-        saved={savedItems.has(item.id)}
-        disabled={user?.id === item.reporter_id}
-        onDelete={handleDeleteReport}
-        onHide={handleHideReport}
-      />
-    </View>
-  ), [feedHeight, claiming, selected, handleClaim, handleSave, handleShare, handleDeleteReport, handleHideReport, user?.id, savingItemId, savedItems]);
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top"]}>
@@ -570,6 +615,7 @@ export default function HomeScreen({ navigation, route }) {
         onClaim={handleClaim}
         claiming={claiming}
         claimed={claimed}
+        isClaimed={selected ? claimedItems.has(selected.id) : false}
       />
     </SafeAreaView>
   );
